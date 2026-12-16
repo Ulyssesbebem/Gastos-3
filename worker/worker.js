@@ -161,18 +161,19 @@ async function get(apiKey, caminho) {
 }
 
 // GET /v2/transactions: paginação por cursor (o /transactions antigo foi desativado pela Pluggy).
+// A Pluggy manda em "next" o resto do endereço da próxima página: GET /v2/transactions{next}.
 async function todasTransacoes(apiKey, contaId, desde) {
   const lista = [];
-  let after = null;
-  for (let pagina = 1; pagina <= 20; pagina++) {
-    let caminho = `/v2/transactions?accountId=${contaId}&dateFrom=${desde}T00:00:00.000Z`;
-    if (after) caminho += `&after=${encodeURIComponent(after)}`;
+  let caminho = `/v2/transactions?accountId=${contaId}&dateFrom=${desde}T00:00:00.000Z`;
+  for (let pagina = 1; pagina <= 30; pagina++) {
     const r = await get(apiKey, caminho);
     lista.push(...(r.results || []));
-    if (!r.next) break;
-    // "next" pode vir como cursor ou como link completo
-    after = /^https?:/.test(r.next) ? (new URL(r.next).searchParams.get('after') || null) : r.next;
-    if (!after) break;
+    const next = r.next;
+    if (!next) break;
+    if (/^https?:/.test(next)) { const u = new URL(next); caminho = u.pathname + u.search; }
+    else if (next.startsWith('/')) caminho = next;
+    else if (next.startsWith('?') || next.startsWith('&')) caminho = '/v2/transactions' + (next.startsWith('&') ? '?' + next.slice(1) : next);
+    else caminho = `/v2/transactions?accountId=${contaId}&dateFrom=${desde}T00:00:00.000Z&after=${encodeURIComponent(next)}`;
   }
   return lista;
 }
