@@ -419,6 +419,27 @@ function renderizar() {
     </form>
   </div>`;
 
+  // Total por cartão no mês (para conferir com a fatura de cada banco)
+  const porCartao = {};
+  despesas.filter(d => d.mes === MES && d.cartao).forEach(d => {
+    porCartao[d.cartao] = porCartao[d.cartao] || { n: 0, v: 0 };
+    porCartao[d.cartao].n++; porCartao[d.cartao].v += d.valor;
+  });
+  const cartoesMes = Object.keys(porCartao).sort();
+  if (cartoesMes.length) {
+    html += `<div class="secao collapsed" id="s_porcartao">
+      <div class="secao-header" onclick="toggleSecao('s_porcartao')">
+        <h2>💳 Por cartão <span class="badge">${cartoesMes.length}</span></h2><span class="chevron">▼</span>
+      </div>
+      <div class="secao-body">
+        ${cartoesMes.map(c => `<div class="item"><div class="item-info"><div class="item-desc">${DB.escHtml(c)}</div>
+          <div class="item-meta">${porCartao[c].n} ${porCartao[c].n === 1 ? 'lançamento' : 'lançamentos'}</div></div>
+          <span class="item-valor">R$ ${DB.fmt(porCartao[c].v)}</span></div>`).join('')}
+        <div class="nota-div">Soma dos gastos deste mês por cartão (de todas as pessoas). Compare com a fatura de cada banco.</div>
+      </div>
+    </div>`;
+  }
+
   // Seções de despesas por categoria
   cats.forEach(cat => {
     const itens = despesas.filter(d => d.mes === MES && d.categoria === cat.chave);
