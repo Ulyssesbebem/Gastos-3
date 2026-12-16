@@ -52,7 +52,6 @@ header button{background:none;border:none;color:#fff;font-size:1.2rem;cursor:poi
 
 <script src="db.js"></script>
 <script>
-const CARTOES_IMPORT = ['Itaú', 'Nubank', 'C6 Bank', 'Porto'];
 let carregando = false;
 let erro = '';
 
@@ -77,6 +76,7 @@ function render() {
       <div class="grande">${carregando ? '⏳' : '✅'}</div>
       <div>${carregando ? 'Buscando compras nos cartões…' : 'Tudo classificado!'}</div>
       ${cfg.ultimaBusca ? `<div class="nota" style="margin-top:8px">Última busca: ${new Date(cfg.ultimaBusca).toLocaleString('pt-BR')}</div>` : ''}
+      ${infoCortes(cfg)}
       <div class="acoes"><button class="btn cinza" onclick="atualizar()">Buscar de novo</button><a class="btn roxo" href="index.html" style="text-decoration:none;text-align:center">Voltar</a></div>
     </div>`;
     el.innerHTML = html;
@@ -107,6 +107,12 @@ function render() {
     </div>
   </div>`;
   el.innerHTML = html;
+}
+
+function infoCortes(cfg) {
+  const c = cfg.corte || {};
+  const linhas = Object.keys(c).map(k => `${DB.escHtml(k)}: desde ${new Date(c[k] + 'T12:00').toLocaleDateString('pt-BR')}${(cfg.corteOrigem || {})[k] === 'estimado' ? ' (estimado)' : ''}`);
+  return linhas.length ? `<div class="nota" style="margin-top:8px;text-align:left">Fatura aberta considerada:<br>${linhas.join('<br>')}</div>` : '';
 }
 
 function lancar(categoria) {
@@ -142,10 +148,7 @@ function mostrarConfig() {
     <div class="desc" style="font-size:1.1rem;margin-bottom:12px">Conexão com os cartões</div>
     <div class="campo"><label>Endereço do Worker</label><input id="cf-url" type="url" placeholder="https://gastos.seunome.workers.dev" value="${DB.escHtml(c.url || '')}"></div>
     <div class="campo"><label>Senha do Worker (APP_TOKEN)</label><input id="cf-token" type="password" value="${DB.escHtml(c.token || '')}"></div>
-    ${c.ultimaBusca ? '' : `<div class="desc" style="font-size:1rem;margin:6px 0 4px">Dia de fechamento de cada fatura</div>
-      <p class="nota" style="margin-bottom:10px">Só entram as compras da fatura que está aberta agora.</p>
-      ${CARTOES_IMPORT.map((nome, i) => `<div class="campo"><label>${nome}</label>
-        <input id="cf-fech-${i}" type="number" inputmode="numeric" min="1" max="31" placeholder="ex.: 5" value="${(c.fechamento || {})[nome] || ''}"></div>`).join('')}`}
+    <p class="nota" style="margin-bottom:8px">Na primeira busca, o app descobre sozinho onde começa a fatura aberta de cada cartão e traz só as compras dela.</p>
     <p class="nota">Esses dados ficam só neste celular.</p>
     <div class="acoes">
       ${DB.importAtivo() ? '<button class="btn cinza" onclick="render()">Cancelar</button>' : ''}
@@ -159,15 +162,6 @@ function salvarConfig() {
   c.url = document.getElementById('cf-url').value.trim();
   c.token = document.getElementById('cf-token').value.trim();
   if (!/^https:\/\//.test(c.url) || !c.token) { alert('Preencha o endereço (https://…) e a senha.'); return; }
-  if (!c.ultimaBusca) {
-    c.fechamento = {};
-    for (let i = 0; i < CARTOES_IMPORT.length; i++) {
-      const v = parseInt(document.getElementById('cf-fech-' + i).value);
-      if (!(v >= 1 && v <= 31)) { alert('Preencha o dia de fechamento de ' + CARTOES_IMPORT[i] + '.'); return; }
-      c.fechamento[CARTOES_IMPORT[i]] = v;
-    }
-    delete c.corte;
-  }
   DB.saveImport(c);
   atualizar();
 }

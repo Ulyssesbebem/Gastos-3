@@ -50,6 +50,12 @@ export default {
         try {
           const contas = await get(apiKey, `/accounts?itemId=${encodeURIComponent(item.id)}&type=CREDIT`);
           for (const conta of contas.results || []) {
+            // Faturas já fechadas (Open Finance liga cada compra à sua fatura por billId)
+            let fechadas = null;
+            try {
+              const b = await get(apiKey, `/bills?accountId=${conta.id}&pageSize=100`);
+              fechadas = new Set((b.results || []).map(x => x.id));
+            } catch (e) { /* sem faturas: decide pelo status */ }
             for (const t of await todasTransacoes(apiKey, conta.id, desde)) {
               if (!ehCompra(t)) continue;
               const cc = t.creditCardMetadata || {};
@@ -61,6 +67,7 @@ export default {
                 lancamento: String(t.date).slice(0, 10),
                 parcela: cc.totalInstallments > 1 ? `${cc.installmentNumber}/${cc.totalInstallments}` : null,
                 cartao: item.cartao,
+                fechada: faturaFechada(t, cc, fechadas),
               });
             }
           }
@@ -83,6 +90,14 @@ function ehCompra(t) {
   const d = `${t.description || ''} ${t.descriptionRaw || ''}`.toLowerCase();
   if (/pagamento|pgto|pag fatura|payment|estorno|credito de|anuidade estornada/.test(d)) return false;
   return true;
+}
+
+// true = compra de fatura já fechada; false = fatura aberta; null = o banco não informou.
+function faturaFechada(t, cc, fechadas) {
+  if (cc.billId && fechadas && fechadas.has(cc.billId)) return true;
+  if (t.status === 'PENDING') return false;
+  if (fechadas && fechadas.size && !cc.billId) return false;
+  return null;
 }
 
 async function autenticar(env) {

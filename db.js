@@ -186,16 +186,9 @@ const DB = {
   async buscarPendentes() {
     const cfg = this.getImport();
     if (!cfg.url || !cfg.token) return this.getPendentes();
-    // Na primeira busca, guarda o início da fatura aberta de cada cartão.
-    // Compras lançadas antes disso (faturas já fechadas) nunca entram.
-    if (!cfg.corte) {
-      cfg.corte = {};
-      Object.entries(cfg.fechamento || {}).forEach(([cartao, dia]) => { cfg.corte[cartao] = this.inicioFaturaAberta(dia); });
-    }
-    const cortes = Object.values(cfg.corte);
     const desde = cfg.ultimaBusca
       ? new Date(new Date(cfg.ultimaBusca).getTime() - 15 * 864e5).toISOString().slice(0, 10)
-      : (cortes.length ? cortes.sort()[0] : new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10));
+      : new Date(Date.now() - 70 * 864e5).toISOString().slice(0, 10);
     let r;
     try {
       r = await fetch(`${cfg.url.replace(/\/+$/, '')}/transacoes?desde=${desde}`, {
@@ -208,7 +201,27 @@ const DB = {
     const vistos = this.getVistos();
     const fila = this.getPendentes();
     const naFila = new Set(fila.map(t => t.id));
-    const antesDoCorte = t => cfg.corte[t.cartao] && (t.lancamento || t.data) < cfg.corte[t.cartao];
+    // Na primeira busca, descobre onde começa a fatura aberta de cada cartão:
+    // o dia seguinte à última compra de fatura já fechada (informação do Open Finance).
+    // Se o banco não informar, usa os últimos 30 dias.
+    if (!cfg.corte) {
+      cfg.corte = {}; cfg.corteOrigem = {};
+      const ult = {};
+      (dados.transacoes || []).forEach(t => {
+        const d = t.lancamento || t.data;
+        if (t.fechada === true && (!ult[t.cartao] || d > ult[t.cartao])) ult[t.cartao] = d;
+      });
+      const cartoes = new Set((dados.transacoes || []).map(t => t.cartao));
+      cartoes.forEach(c => {
+        if (ult[c]) {
+          const x = new Date(ult[c] + 'T12:00'); x.setDate(x.getDate() + 1);
+          cfg.corte[c] = x.toISOString().slice(0, 10); cfg.corteOrigem[c] = 'fatura';
+        } else {
+          cfg.corte[c] = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10); cfg.corteOrigem[c] = 'estimado';
+        }
+      });
+    }
+    const antesDoCorte = t => (cfg.corte[t.cartao] && (t.lancamento || t.data) < cfg.corte[t.cartao]);
     (dados.transacoes || []).forEach(t => { if (!vistos[t.id] && !naFila.has(t.id) && !antesDoCorte(t)) fila.push(t); });
     fila.sort((a, b) => a.data.localeCompare(b.data));
     this.savePendentes(fila);
@@ -216,16 +229,6 @@ const DB = {
     cfg.erros = dados.erros || [];
     this.saveImport(cfg);
     return fila;
-  },
-
-  // Dia seguinte ao último fechamento. Ex.: fecha dia 5, hoje 16/12 → 2026-12-06; hoje 03/12 → 2026-11-06.
-  inicioFaturaAberta(diaFechamento, hoje = new Date()) {
-    const d = Math.min(Math.max(parseInt(diaFechamento) || 1, 1), 31);
-    const fech = (a, m) => new Date(a, m, Math.min(d, new Date(a, m + 1, 0).getDate()));
-    let f = fech(hoje.getFullYear(), hoje.getMonth());
-    if (hoje.getDate() <= f.getDate()) f = fech(hoje.getFullYear(), hoje.getMonth() - 1);
-    const ini = new Date(f.getFullYear(), f.getMonth(), f.getDate() + 1);
-    return `${ini.getFullYear()}-${String(ini.getMonth() + 1).padStart(2, '0')}-${String(ini.getDate()).padStart(2, '0')}`;
   },
 
   // Lança uma compra importada como despesa, sem gerar parcelas futuras
