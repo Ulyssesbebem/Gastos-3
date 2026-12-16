@@ -120,12 +120,19 @@ async function get(apiKey, caminho) {
   return r.json();
 }
 
+// GET /v2/transactions: paginação por cursor (o /transactions antigo foi desativado pela Pluggy).
 async function todasTransacoes(apiKey, contaId, desde) {
   const lista = [];
+  let after = null;
   for (let pagina = 1; pagina <= 20; pagina++) {
-    const r = await get(apiKey, `/transactions?accountId=${contaId}&from=${desde}&pageSize=500&page=${pagina}`);
+    let caminho = `/v2/transactions?accountId=${contaId}&dateFrom=${desde}T00:00:00.000Z`;
+    if (after) caminho += `&after=${encodeURIComponent(after)}`;
+    const r = await get(apiKey, caminho);
     lista.push(...(r.results || []));
-    if (!r.totalPages || pagina >= r.totalPages) break;
+    if (!r.next) break;
+    // "next" pode vir como cursor ou como link completo
+    after = /^https?:/.test(r.next) ? (new URL(r.next).searchParams.get('after') || null) : r.next;
+    if (!after) break;
   }
   return lista;
 }
