@@ -69,7 +69,7 @@ function render() {
   const cfg = DB.getImport();
   let html = '';
   if (erro) html += `<div class="erro">${DB.escHtml(erro)}</div>`;
-  if (cfg.erros && cfg.erros.length) html += `<div class="erro">Não consegui ler: ${DB.escHtml(cfg.erros.join(', '))}. Pode ser preciso renovar a autorização no MeuPluggy.</div>`;
+  if (cfg.erros && cfg.erros.length) html += `<div class="erro">Não consegui ler:<br>${cfg.erros.map(e => typeof e === 'string' ? DB.escHtml(e) : `<b>${DB.escHtml(e.cartao)}</b>: ${DB.escHtml(e.motivo)}`).join('<br>')}</div>`;
 
   if (!fila.length) {
     html += `<div class="card vazio">

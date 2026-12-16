@@ -72,7 +72,7 @@ export default {
             }
           }
         } catch (e) {
-          erros.push(item.cartao);
+          erros.push({ cartao: item.cartao, motivo: String(e.message || e).slice(0, 200) });
         }
       }
       saida.sort((a, b) => a.data.localeCompare(b.data));
@@ -112,7 +112,11 @@ async function autenticar(env) {
 
 async function get(apiKey, caminho) {
   const r = await fetch(API + caminho, { headers: { 'X-API-KEY': apiKey } });
-  if (!r.ok) throw new Error(`${r.status}`);
+  if (!r.ok) {
+    let msg = '';
+    try { const j = await r.json(); msg = j.message || j.code || ''; } catch (e) {}
+    throw new Error(`${caminho.split('?')[0]} → ${r.status} ${msg}`);
+  }
   return r.json();
 }
 
