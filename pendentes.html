@@ -114,7 +114,32 @@ function render() {
 function infoCortes(cfg) {
   const c = cfg.corte || {};
   const linhas = Object.keys(c).map(k => `${DB.escHtml(k)}: desde ${new Date(c[k] + 'T12:00').toLocaleDateString('pt-BR')}${(cfg.corteOrigem || {})[k] === 'estimado' ? ' (estimado)' : ''}`);
-  return linhas.length ? `<div class="nota" style="margin-top:8px;text-align:left">Fatura aberta considerada:<br>${linhas.join('<br>')}</div>` : '';
+  return linhas.length ? `<div class="nota" style="margin-top:8px;text-align:left">Fatura aberta considerada:<br>${linhas.join('<br>')}
+    <div style="margin-top:10px"><button class="btn cinza" style="width:100%" onclick="editarCortes()">✏️ Ajustar início das faturas</button></div></div>` : '';
+}
+
+function editarCortes() {
+  const cfg = DB.getImport();
+  const c = cfg.corte || {};
+  document.getElementById('conteudo').innerHTML = `<div class="card">
+    <div class="desc" style="font-size:1.1rem;margin-bottom:6px">Início da fatura aberta</div>
+    <p class="nota" style="margin-bottom:12px">Coloque o dia seguinte ao fechamento da última fatura de cada cartão. Compras antes disso saem da lista.</p>
+    ${Object.keys(c).map((k, i) => `<div class="campo"><label>${DB.escHtml(k)}</label>
+      <input type="date" id="ct-${i}" data-cartao="${DB.escHtml(k)}" value="${c[k]}"></div>`).join('')}
+    <div class="acoes"><button class="btn cinza" onclick="render()">Cancelar</button><button class="btn roxo" onclick="salvarCortes()">Salvar</button></div>
+  </div>`;
+}
+
+function salvarCortes() {
+  const cfg = DB.getImport();
+  cfg.corteOrigem = cfg.corteOrigem || {};
+  document.querySelectorAll('[id^="ct-"]').forEach(el => {
+    if (el.value) { cfg.corte[el.dataset.cartao] = el.value; cfg.corteOrigem[el.dataset.cartao] = 'manual'; }
+  });
+  DB.saveImport(cfg);
+  // tira da fila o que ficou antes do novo início (não marca como visto)
+  DB.savePendentes(DB.getPendentes().filter(t => !(cfg.corte[t.cartao] && (t.lancamento || t.data) < cfg.corte[t.cartao])));
+  render();
 }
 
 function lancar(categoria) {

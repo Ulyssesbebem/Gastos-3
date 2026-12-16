@@ -1,6 +1,6 @@
 // Rede primeiro: com internet, sempre pega a versão mais nova do GitHub Pages.
 // Sem internet, usa a cópia guardada.
-const CACHE = 'gastos3-v10';
+const CACHE = 'gastos3-v11';
 const ARQUIVOS = ['index.html','pendentes.html','setup.html','configuracoes.html','ativacao.html','db.js','manifest.json','icon-192.png','icon-512.png'];
 
 self.addEventListener('install', e => {
