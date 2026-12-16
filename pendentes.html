@@ -25,7 +25,9 @@ header button{background:none;border:none;color:#fff;font-size:1.2rem;cursor:poi
 .cat{border:2px solid var(--cinza);background:#fff;border-radius:12px;padding:14px 10px;font-size:.95rem;font-weight:600;cursor:pointer;text-align:left;display:flex;gap:8px;align-items:center;color:var(--texto)}
 .cat:active{transform:scale(.98)}
 .cat.sugerida{border-color:var(--roxo);background:#f3f1ff}
-.cat .tag{font-size:.65rem;font-weight:700;color:var(--roxo);text-transform:uppercase;margin-left:auto}
+.cat{position:relative}
+.cat .tag{position:absolute;top:-9px;left:12px;background:var(--roxo);color:#fff;font-size:.6rem;font-weight:700;text-transform:uppercase;padding:2px 7px;border-radius:8px;letter-spacing:.3px}
+.cats{row-gap:16px;padding-top:6px}
 .linha{display:flex;gap:10px;align-items:center;margin-top:14px}
 .linha label{font-size:.8rem;color:var(--cinza-escuro)}
 .linha select{flex:1;border:1.5px solid #ddd;border-radius:8px;padding:8px 10px;font-size:.9rem;background:#fff}
@@ -86,7 +88,7 @@ function render() {
   const t = fila[0];
   const sugestao = DB.sugerirCategoria(t.descricao);
   const cats = DB.getCategorias();
-  const ordem = sugestao ? [...cats].sort((a, b) => (b.chave === sugestao) - (a.chave === sugestao)) : cats;
+  const ordem = cats; // ordem fixa: os botões nunca mudam de lugar
   const meta = [t.cartao, new Date(t.data + 'T12:00').toLocaleDateString('pt-BR'), t.parcela ? `parcela ${t.parcela}` : '', t.categoriaBanco || ''].filter(Boolean).join(' · ');
 
   html += `<div class="card">
@@ -99,7 +101,7 @@ function render() {
     <div class="pergunta">Pra onde vai esse gasto?</div>
     <div class="cats">
       ${ordem.map(c => `<button class="cat ${c.chave === sugestao ? 'sugerida' : ''}" onclick="lancar('${c.chave}')">
-        <span>${c.emoji}</span><span>${DB.escHtml(c.nome)}</span>${c.chave === sugestao ? '<span class="tag">sugerido</span>' : ''}
+        ${c.chave === sugestao ? '<span class="tag">sugerido</span>' : ''}<span>${c.emoji}</span><span>${DB.escHtml(c.nome)}</span>
       </button>`).join('')}
     </div>
     <div class="linha"><label>Mês</label><select id="sel-mes">${opcoesMes(t.lancamento || t.data)}</select></div>
@@ -108,7 +110,7 @@ function render() {
       <button class="btn cinza" onclick="pular()">Depois</button>
     </div>
   </div>
-  <div class="card" style="padding:14px 20px">${infoCortes(cfg)}</div>`;
+  ${infoCortes(cfg) ? `<div class="card" style="padding:14px 20px">${infoCortes(cfg)}</div>` : ''}`;
   el.innerHTML = html;
 }
 
