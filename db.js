@@ -92,7 +92,11 @@ const DB = {
     Object.assign(all[idx], upd);
     this.saveDespesas(all);
   },
-  deleteDespesa(id) { this.saveDespesas(this.getDespesas().filter(d => d.id !== id)); },
+  deleteDespesa(id) {
+    const d = this.getDespesas().find(x => x.id === id);
+    if (d && d.origemId) this.marcarVisto(d.origemId, 'excluido'); // excluída de propósito: não volta da importação
+    this.saveDespesas(this.getDespesas().filter(x => x.id !== id));
+  },
 
   addReceita(obj) {
     const all = this.getReceitas();
@@ -191,9 +195,9 @@ const DB = {
   async buscarPendentes() {
     const cfg = this.getImport();
     if (!cfg.url || !cfg.token) return this.getPendentes();
-    const desde = cfg.ultimaBusca
-      ? new Date(new Date(cfg.ultimaBusca).getTime() - 15 * 864e5).toISOString().slice(0, 10)
-      : new Date(Date.now() - 70 * 864e5).toISOString().slice(0, 10);
+    // Busca sempre desde o início da fatura aberta (o mais antigo entre os cartões).
+    const cortes = Object.values(cfg.corte || {}).sort();
+    const desde = cortes.length ? cortes[0] : new Date(Date.now() - 70 * 864e5).toISOString().slice(0, 10);
     let r;
     try {
       r = await fetch(`${cfg.url.replace(/\/+$/, '')}/transacoes?desde=${desde}`, {
@@ -203,7 +207,11 @@ const DB = {
     if (r.status === 401) throw new Error('Senha do Worker incorreta');
     if (!r.ok) throw new Error('Não consegui buscar os gastos agora');
     const dados = await r.json();
+    // "Já lançada" só vale se o gasto ainda existe (ex.: depois de apagar tudo, as compras voltam).
     const vistos = this.getVistos();
+    const lancadas = new Set(this.getDespesas().map(d => d.origemId).filter(Boolean));
+    Object.keys(vistos).forEach(id => { if (vistos[id] === 'lancado' && !lancadas.has(id)) delete vistos[id]; });
+    localStorage.setItem('g3_vistos', JSON.stringify(vistos));
     const fila = this.getPendentes();
     // Para cada cartão que aparece pela primeira vez, descobre onde começa a fatura aberta:
     // o dia seguinte à última compra de fatura já fechada (informação do Open Finance).
@@ -263,6 +271,7 @@ const DB = {
   parcelaJaTratada(t) {
     const compra = this.getCompras()[this.chaveCompra(t)];
     if (!compra) return false;
+    if (!compra.ignorada && !this.getCategorias().some(c => c.chave === compra.categoria)) return false;
     const n = (t.parcela || '').split('/')[0];
     const jaTem = this.getDespesas().some(d => d.chaveCompra === this.chaveCompra(t) &&
       ((t.parcela && d.parcela === t.parcela) || (!t.parcela && (d.lancamento || d.data) === (t.lancamento || t.data))));
@@ -314,7 +323,8 @@ const DB = {
         m = this.mesProximo(m);
         const parc = `${i}/${total}`;
         if (existentes.has(parc)) continue;
-        this.lancarUma({ ...t, id: null, parcela: parc, lancamento: null }, categoria, m, { previsto: true });
+        const descricao = String(t.descricao).replace(/\b\d{1,2}\s*\/\s*\d{1,2}\b/, parc);
+        this.lancarUma({ ...t, id: null, descricao, parcela: parc, lancamento: null }, categoria, m, { previsto: true });
       }
     }
     const idsLancados = new Set([t.id, ...irmas.map(x => x.id)]);

@@ -246,7 +246,9 @@ function atualizarModos() {
 function apagarTudo() {
   if (!confirm('Apagar TODOS os dados? Esta ação não pode ser desfeita.')) return;
   if (!confirm('Tem certeza? Todos os gastos serão perdidos.')) return;
-  ['g3_config','g3_pessoas','g3_cats','g3_despesas','g3_receitas'].forEach(k => localStorage.removeItem(k));
+  ['g3_config','g3_pessoas','g3_cats','g3_despesas','g3_receitas','g3_vistos','g3_compras','g3_regras','g3_pendentes'].forEach(k => localStorage.removeItem(k));
+  // mantém o endereço e a senha do Worker; a importação recomeça do zero
+  const imp = DB.getImport(); delete imp.ultimaBusca; delete imp.corte; delete imp.corteOrigem; delete imp.erros; DB.saveImport(imp);
   location.href = 'setup.html';
 }
 
