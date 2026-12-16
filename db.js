@@ -76,6 +76,11 @@ const DB = {
     const idx = all.findIndex(d => d.id === id);
     if (idx === -1) return;
     const orig = all[idx];
+    if (orig.chaveCompra && upd.categoria && upd.categoria !== orig.categoria) {
+      all.forEach(d => { if (d.chaveCompra === orig.chaveCompra && d.id !== orig.id) d.categoria = upd.categoria; });
+      const compras = this.getCompras(); compras[orig.chaveCompra] = { categoria: upd.categoria }; this.saveCompras(compras);
+      this.aprenderRegra(orig.descricao, upd.categoria);
+    }
     const match = (orig.parcela || '').match(/^(\d+)\/(\d+)$/);
     if (match) {
       const num = parseInt(match[1]), tot = parseInt(match[2]);
@@ -226,14 +231,16 @@ const DB = {
       }
     });
     const antesDoCorte = t => (cfg.corte[t.cartao] && (t.lancamento || t.data) < cfg.corte[t.cartao]);
-    // Parcelas futuras (lançadas em meses que ainda não chegaram) esperam o mês delas.
-    const hoje = this.hoje();
-    const futura = t => (t.lancamento || t.data) > hoje;
-    const filaAtual = fila.filter(t => !futura(t));
-    const ids = new Set(filaAtual.map(t => t.id));
-    (dados.transacoes || []).forEach(t => { if (!vistos[t.id] && !ids.has(t.id) && !antesDoCorte(t) && !futura(t)) filaAtual.push(t); });
+    // Parcelas de uma compra já classificada entram sozinhas, na mesma categoria.
+    const ids = new Set(fila.map(t => t.id));
+    const filaAtual = [...fila];
+    (dados.transacoes || []).forEach(t => {
+      if (vistos[t.id] || ids.has(t.id) || antesDoCorte(t)) return;
+      if (this.parcelaJaTratada(t)) return;
+      filaAtual.push(t);
+    });
     fila.length = 0; fila.push(...filaAtual);
-    fila.sort((a, b) => a.data.localeCompare(b.data));
+    fila.sort((a, b) => a.data.localeCompare(b.data) || String(a.lancamento || '').localeCompare(String(b.lancamento || '')));
     this.savePendentes(fila);
     cfg.erros = dados.erros || [];
     // Só avança a data da busca quando todos os cartões foram lidos; senão, a próxima busca olha de novo desde o começo.
@@ -244,22 +251,81 @@ const DB = {
 
   // Lança uma compra importada como despesa, sem gerar parcelas futuras
   // (o banco manda cada parcela no mês em que ela cai).
-  lancarImportada(t, categoria, mes) {
+  // Identifica a compra original (todas as parcelas têm a mesma chave).
+  chaveCompra(t) {
+    const desc = String(t.descricao || '').toLowerCase().replace(/\b\d{1,2}\s*\/\s*\d{1,2}\b/g, '').replace(/\s+/g, ' ').trim();
+    return [t.cartao, t.data, Number(t.valor).toFixed(2), desc].join('|');
+  },
+  getCompras() { return JSON.parse(localStorage.getItem('g3_compras') || '{}'); },
+  saveCompras(c) { localStorage.setItem('g3_compras', JSON.stringify(c)); },
+
+  // Parcela que chega do banco mas já foi lançada (ou prevista) quando a compra foi classificada.
+  parcelaJaTratada(t) {
+    const compra = this.getCompras()[this.chaveCompra(t)];
+    if (!compra) return false;
+    const n = (t.parcela || '').split('/')[0];
+    const jaTem = this.getDespesas().some(d => d.chaveCompra === this.chaveCompra(t) &&
+      ((t.parcela && d.parcela === t.parcela) || (!t.parcela && (d.lancamento || d.data) === (t.lancamento || t.data))));
+    if (jaTem) { this.marcarVisto(t.id, 'lancado'); return true; }
+    if (compra.ignorada) { this.marcarVisto(t.id, 'ignorado'); return true; }
+    // parcela nova de compra já classificada: lança direto no mês dela
+    const mes = (t.lancamento || t.data).slice(0, 7);
+    this.lancarUma(t, compra.categoria, mes);
+    return true;
+  },
+
+  lancarUma(t, categoria, mes, extra = {}) {
     const all = this.getDespesas();
     all.push({
-      id: Date.now() + Math.floor(Math.random() * 1000), mes, categoria,
+      id: Date.now() + Math.floor(Math.random() * 100000), mes, categoria,
       descricao: t.descricao, valor: t.valor, parcela: t.parcela || null,
-      cartao: t.cartao || null, data: t.data || null, lancamento: t.lancamento || null, origem: 'openfinance', origemId: t.id,
-      criado_em: new Date().toISOString(),
+      cartao: t.cartao || null, data: t.data || null, lancamento: t.lancamento || null,
+      origem: 'openfinance', origemId: t.id || null, chaveCompra: this.chaveCompra(t),
+      criado_em: new Date().toISOString(), ...extra,
     });
     this.saveDespesas(all);
+    if (t.id) this.marcarVisto(t.id, 'lancado');
+  },
+
+  // Lança a compra e todas as parcelas dela, cada uma no seu mês.
+  lancarImportada(t, categoria, mes) {
+    const chave = this.chaveCompra(t);
+    const compras = this.getCompras(); compras[chave] = { categoria }; this.saveCompras(compras);
     this.aprenderRegra(t.descricao, categoria);
-    this.marcarVisto(t.id, 'lancado');
-    this.savePendentes(this.getPendentes().filter(x => x.id !== t.id));
+    const fila = this.getPendentes();
+    const irmas = fila.filter(x => x.id !== t.id && this.chaveCompra(x) === chave);
+    this.lancarUma(t, categoria, mes);
+    // parcelas que o banco já mandou: cada uma no mês em que cai (mantendo a escolha de mês da atual)
+    const desloc = (mesBase, de, para) => {
+      const [a1, m1] = de.slice(0, 7).split('-').map(Number), [a2, m2] = para.slice(0, 7).split('-').map(Number);
+      let m = mesBase; let k = (a2 - a1) * 12 + (m2 - m1);
+      while (k > 0) { m = this.mesProximo(m); k--; } while (k < 0) { m = this.mesAnterior(m); k++; }
+      return m;
+    };
+    const base = t.lancamento || t.data;
+    irmas.forEach(x => this.lancarUma(x, categoria, desloc(mes, base, x.lancamento || x.data)));
+    // parcelas que o banco ainda não mandou: lança previstas
+    const p = (t.parcela || '').match(/^(\d+)\/(\d+)$/);
+    if (p) {
+      const atual = +p[1], total = +p[2];
+      const existentes = new Set([t.parcela, ...irmas.map(x => x.parcela)].filter(Boolean));
+      let m = mes;
+      for (let i = atual + 1; i <= total; i++) {
+        m = this.mesProximo(m);
+        const parc = `${i}/${total}`;
+        if (existentes.has(parc)) continue;
+        this.lancarUma({ ...t, id: null, parcela: parc, lancamento: null }, categoria, m, { previsto: true });
+      }
+    }
+    const idsLancados = new Set([t.id, ...irmas.map(x => x.id)]);
+    this.savePendentes(this.getPendentes().filter(x => !idsLancados.has(x.id)));
   },
   ignorarImportada(t) {
-    this.marcarVisto(t.id, 'ignorado');
-    this.savePendentes(this.getPendentes().filter(x => x.id !== t.id));
+    const chave = this.chaveCompra(t);
+    const compras = this.getCompras(); compras[chave] = { ignorada: true }; this.saveCompras(compras);
+    const fila = this.getPendentes();
+    fila.filter(x => this.chaveCompra(x) === chave).forEach(x => this.marcarVisto(x.id, 'ignorado'));
+    this.savePendentes(fila.filter(x => this.chaveCompra(x) !== chave));
   },
 
   // ── Utilitários ───────────────────────────────────────────

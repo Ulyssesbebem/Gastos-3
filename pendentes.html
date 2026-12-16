@@ -95,6 +95,7 @@ function render() {
     ${t.loja && ![t.descricao, t.cartao].some(x => (x || '').toLowerCase().includes(t.loja.toLowerCase())) ? `<div class="meta" style="margin-top:2px">${DB.escHtml(t.loja)}</div>` : ''}
     <div class="valor">R$ ${DB.fmt(t.valor)}</div>
     <div class="meta">${DB.escHtml(meta)}</div>
+    ${t.parcela || fila.some(x => x.id !== t.id && DB.chaveCompra(x) === DB.chaveCompra(t)) ? '<div class="nota" style="margin-top:6px">📅 As outras parcelas desta compra são lançadas junto, cada uma no seu mês.</div>' : ''}
     <div class="pergunta">Pra onde vai esse gasto?</div>
     <div class="cats">
       ${ordem.map(c => `<button class="cat ${c.chave === sugestao ? 'sugerida' : ''}" onclick="lancar('${c.chave}')">
@@ -163,7 +164,7 @@ function lancar(categoria) {
 }
 function ignorar() {
   const t = DB.getPendentes()[0];
-  if (!t || !confirm('Ignorar este gasto? Ele não vai entrar no app.')) return;
+  if (!t || !confirm('Ignorar este gasto (e as outras parcelas dele)? Não vai entrar no app.')) return;
   DB.ignorarImportada(t);
   render();
 }
