@@ -87,11 +87,12 @@ function render() {
   const sugestao = DB.sugerirCategoria(t.descricao);
   const cats = DB.getCategorias();
   const ordem = sugestao ? [...cats].sort((a, b) => (b.chave === sugestao) - (a.chave === sugestao)) : cats;
-  const meta = [t.cartao, new Date(t.data + 'T12:00').toLocaleDateString('pt-BR'), t.parcela ? `parcela ${t.parcela}` : ''].filter(Boolean).join(' · ');
+  const meta = [t.cartao, new Date(t.data + 'T12:00').toLocaleDateString('pt-BR'), t.parcela ? `parcela ${t.parcela}` : '', t.categoriaBanco || ''].filter(Boolean).join(' · ');
 
   html += `<div class="card">
     <div class="contador">${fila.length} ${fila.length === 1 ? 'pendente' : 'pendentes'}</div>
     <div class="desc">${DB.escHtml(t.descricao)}</div>
+    ${t.loja && ![t.descricao, t.cartao].some(x => (x || '').toLowerCase().includes(t.loja.toLowerCase())) ? `<div class="meta" style="margin-top:2px">${DB.escHtml(t.loja)}</div>` : ''}
     <div class="valor">R$ ${DB.fmt(t.valor)}</div>
     <div class="meta">${DB.escHtml(meta)}</div>
     <div class="pergunta">Pra onde vai esse gasto?</div>
@@ -105,7 +106,8 @@ function render() {
       <button class="btn cinza" onclick="ignorar()">Ignorar</button>
       <button class="btn cinza" onclick="pular()">Depois</button>
     </div>
-  </div>`;
+  </div>
+  <div class="card" style="padding:14px 20px">${infoCortes(cfg)}</div>`;
   el.innerHTML = html;
 }
 
@@ -164,6 +166,7 @@ function salvarConfig() {
   if (!/^https:\/\//.test(c.url) || !c.token) { alert('Preencha o endereço (https://…) e a senha.'); return; }
   // Salvar de novo recomeça do zero (útil depois de corrigir algo no Worker)
   delete c.ultimaBusca; delete c.corte; delete c.corteOrigem; delete c.erros;
+  DB.savePendentes([]); // a fila é montada de novo (o que já foi lançado ou ignorado não volta)
   DB.saveImport(c);
   atualizar();
 }

@@ -200,7 +200,6 @@ const DB = {
     const dados = await r.json();
     const vistos = this.getVistos();
     const fila = this.getPendentes();
-    const naFila = new Set(fila.map(t => t.id));
     // Para cada cartão que aparece pela primeira vez, descobre onde começa a fatura aberta:
     // o dia seguinte à última compra de fatura já fechada (informação do Open Finance).
     // Se o banco não informar, usa os últimos 30 dias.
@@ -222,7 +221,13 @@ const DB = {
       }
     });
     const antesDoCorte = t => (cfg.corte[t.cartao] && (t.lancamento || t.data) < cfg.corte[t.cartao]);
-    (dados.transacoes || []).forEach(t => { if (!vistos[t.id] && !naFila.has(t.id) && !antesDoCorte(t)) fila.push(t); });
+    // Parcelas futuras (lançadas em meses que ainda não chegaram) esperam o mês delas.
+    const hoje = this.hoje();
+    const futura = t => (t.lancamento || t.data) > hoje;
+    const filaAtual = fila.filter(t => !futura(t));
+    const ids = new Set(filaAtual.map(t => t.id));
+    (dados.transacoes || []).forEach(t => { if (!vistos[t.id] && !ids.has(t.id) && !antesDoCorte(t) && !futura(t)) filaAtual.push(t); });
+    fila.length = 0; fila.push(...filaAtual);
     fila.sort((a, b) => a.data.localeCompare(b.data));
     this.savePendentes(fila);
     cfg.erros = dados.erros || [];

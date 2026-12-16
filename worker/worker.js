@@ -61,7 +61,9 @@ export default {
               const cc = t.creditCardMetadata || {};
               saida.push({
                 id: t.id,
-                descricao: (t.merchant && (t.merchant.businessName || t.merchant.name)) || t.description || 'Compra',
+                descricao: (t.description || t.descriptionRaw || '').trim() || 'Compra',
+                loja: (t.merchant && (t.merchant.businessName || t.merchant.name)) || null,
+                categoriaBanco: t.category || null,
                 valor: Math.round(Math.abs(t.amount) * 100) / 100,
                 data: String(cc.purchaseDate || t.date).slice(0, 10),
                 lancamento: String(t.date).slice(0, 10),
