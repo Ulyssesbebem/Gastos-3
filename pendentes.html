@@ -116,9 +116,9 @@ function render() {
 
 // Total por cartão desde o início da fatura aberta (pendentes + já lançadas), para comparar com o app do banco.
 function totaisFatura(cfg) {
-  const c = cfg.corte || {}; const hoje = DB.hoje(); const tot = {};
+  const c = cfg.corte || {}; const tot = {};
   const soma = (cartao, valor) => { tot[cartao] = tot[cartao] || { n: 0, v: 0 }; tot[cartao].n++; tot[cartao].v += valor; };
-  const naFatura = (cartao, d) => c[cartao] && d && d >= c[cartao] && d <= hoje; // parcelas futuras ficam fora
+  const naFatura = (cartao, d) => c[cartao] && d && d >= c[cartao] && d <= DB.fimFatura(cartao); // parcelas de faturas seguintes ficam fora
   DB.getPendentes().forEach(t => { if (naFatura(t.cartao, t.lancamento || t.data)) soma(t.cartao, t.valor); });
   DB.getDespesas().forEach(d => {
     if (d.origem === 'openfinance' && !d.previsto && naFatura(d.cartao, d.lancamento || d.data)) soma(d.cartao, d.valor);
@@ -129,9 +129,10 @@ function totaisFatura(cfg) {
 function infoCortes(cfg) {
   const c = cfg.corte || {};
   const tot = totaisFatura(cfg);
-  const linhas = Object.keys(c).map(k => `${DB.escHtml(k)}: desde ${new Date(c[k] + 'T12:00').toLocaleDateString('pt-BR')}${(cfg.corteOrigem || {})[k] === 'estimado' ? ' (estimado)' : ''}` +
+  const br = iso => new Date(iso + 'T12:00').toLocaleDateString('pt-BR').slice(0, 5);
+  const linhas = Object.keys(c).map(k => `${DB.escHtml(k)}: ${br(c[k])} a ${br(DB.fimFatura(k))}${(cfg.corteOrigem || {})[k] === 'estimado' ? ' (estimado)' : ''}` +
     (tot[k] ? ` — ${tot[k].n} compras, <b>R$ ${DB.fmt(tot[k].v)}</b>` : ''));
-  return linhas.length ? `<div class="nota" style="margin-top:8px;text-align:left">Fatura atual (sem parcelas futuras):<br>${linhas.join('<br>')}
+  return linhas.length ? `<div class="nota" style="margin-top:8px;text-align:left">Fatura atual:<br>${linhas.join('<br>')}
     <div style="margin-top:10px"><button class="btn cinza" style="width:100%" onclick="editarCortes()">✏️ Ajustar início das faturas</button></div></div>` : '';
 }
 

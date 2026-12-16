@@ -271,6 +271,16 @@ const DB = {
     else { if (ini <= 15) mes = this.mesAnterior(mes); }
     return mes;
   },
+  // Último dia da fatura aberta: véspera do mesmo dia no mês seguinte ao início.
+  // Ex.: Itaú começa 28/11 → vai até 27/12. Parcela datada de 22/12 ainda é desta fatura.
+  fimFatura(cartao) {
+    const corte = (this.getImport().corte || {})[cartao];
+    if (!corte) return null;
+    const [a, m, d] = corte.split('-').map(Number);
+    const f = new Date(a, m, d - 1); // m já é o mês seguinte (Date usa mês 0–11)
+    return `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`;
+  },
+
   // Mês sugerido = mês da fatura (fatura que vence em janeiro → dezembro). Sem data de início da fatura, usa o mês da data.
   mesSugerido(t) {
     const d = t.lancamento || t.data;
