@@ -90,6 +90,7 @@ Quando acabar, adicionar mais seriais em `ativacao.html` e subir no GitHub.
 Uso pessoal do Ulysses (o app não é mais vendido).
 - `worker/worker.js` roda na Cloudflare (Worker `gastoscartoes`) e busca, via Pluggy/MeuPluggy, só as compras de cartão de crédito (Itaú, Nubank, C6, Porto).
 - Secrets no Worker: `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET`, `APP_TOKEN`, `ITEMS` (`itemId=Cartão;...`). Nada disso vai para o repositório.
+- Na configuração, o dia de fechamento de cada cartão define o início da fatura aberta (`g3_import.corte`); compras de faturas já fechadas nunca entram.
 - `pendentes.html` mostra uma compra por vez e pergunta a categoria; aprende pela loja (`g3_regras`).
 - Endereço do Worker e APP_TOKEN ficam só no celular (`g3_import`). Outras chaves: `g3_pendentes`, `g3_vistos`.
 - MeuPluggy sincroniza a cada ~24h; autorização vale 1 ano.

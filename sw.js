@@ -1,4 +1,4 @@
-const CACHE = 'gastos3-v5';
+const CACHE = 'gastos3-v6';
 const ARQUIVOS = ['index.html','pendentes.html','setup.html','configuracoes.html','ativacao.html','db.js','manifest.json','icon-192.png','icon-512.png'];
 
 self.addEventListener('install', e => {
