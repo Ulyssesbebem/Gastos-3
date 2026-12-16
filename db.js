@@ -1,5 +1,5 @@
 const DB = {
-  CARTOES: ['Nubank', 'C6 Bank', 'Itaú', 'Bradesco', 'Santander', 'Inter', 'XP'],
+  CARTOES: ['Nubank', 'C6 Bank', 'Itaú', 'Porto', 'Bradesco', 'Santander', 'Inter', 'XP'],
   CORES: ['#16a085','#c0392b','#8e44ad','#2980b9','#d35400','#27ae60','#e67e22','#1abc9c','#9b59b6','#34495e'],
   EMOJIS: ['👤','👨','👩','👦','👧','👴','👵','🧑','👫','🧒'],
 
@@ -162,6 +162,72 @@ const DB = {
     const n = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
     const [a, m] = mes.split('-').map(Number);
     return `${n[m-1]} ${a}`;
+  },
+
+
+  // ── Importação automática (Open Finance via Worker) ──────
+  getImport() { return JSON.parse(localStorage.getItem('g3_import') || '{}'); },
+  saveImport(c) { localStorage.setItem('g3_import', JSON.stringify(c)); },
+  importAtivo() { const c = this.getImport(); return !!(c.url && c.token); },
+  getPendentes() { return JSON.parse(localStorage.getItem('g3_pendentes') || '[]'); },
+  savePendentes(p) { localStorage.setItem('g3_pendentes', JSON.stringify(p)); },
+  getVistos() { return JSON.parse(localStorage.getItem('g3_vistos') || '{}'); },
+  marcarVisto(id, status) { const v = this.getVistos(); v[id] = status; localStorage.setItem('g3_vistos', JSON.stringify(v)); },
+  getRegras() { return JSON.parse(localStorage.getItem('g3_regras') || '{}'); },
+  chaveLoja(desc) {
+    // "IFOOD *RESTAURANTE X" -> "ifood"; "POSTO SHELL 123" -> "posto shell"
+    return String(desc || '').split('*')[0].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/\d+\/\d+/g, '').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim().split(' ').slice(0, 2).join(' ');
+  },
+  sugerirCategoria(desc) { return this.getRegras()[this.chaveLoja(desc)] || null; },
+  aprenderRegra(desc, categoria) { const r = this.getRegras(); r[this.chaveLoja(desc)] = categoria; localStorage.setItem('g3_regras', JSON.stringify(r)); },
+
+  // Busca compras novas no Worker e junta na fila de pendentes. Devolve a fila.
+  async buscarPendentes() {
+    const cfg = this.getImport();
+    if (!cfg.url || !cfg.token) return this.getPendentes();
+    const desde = cfg.ultimaBusca
+      ? new Date(new Date(cfg.ultimaBusca).getTime() - 15 * 864e5).toISOString().slice(0, 10)
+      : new Date(Date.now() - (cfg.diasIniciais || 30) * 864e5).toISOString().slice(0, 10);
+    let r;
+    try {
+      r = await fetch(`${cfg.url.replace(/\/+$/, '')}/transacoes?desde=${desde}`, {
+        headers: { Authorization: `Bearer ${cfg.token}` }, cache: 'no-store',
+      });
+    } catch (e) { throw new Error('Sem internet ou o Worker não respondeu'); }
+    if (r.status === 401) throw new Error('Senha do Worker incorreta');
+    if (!r.ok) throw new Error('Não consegui buscar os gastos agora');
+    const dados = await r.json();
+    const vistos = this.getVistos();
+    const fila = this.getPendentes();
+    const naFila = new Set(fila.map(t => t.id));
+    (dados.transacoes || []).forEach(t => { if (!vistos[t.id] && !naFila.has(t.id)) fila.push(t); });
+    fila.sort((a, b) => a.data.localeCompare(b.data));
+    this.savePendentes(fila);
+    cfg.ultimaBusca = new Date().toISOString();
+    cfg.erros = dados.erros || [];
+    this.saveImport(cfg);
+    return fila;
+  },
+
+  // Lança uma compra importada como despesa, sem gerar parcelas futuras
+  // (o banco manda cada parcela no mês em que ela cai).
+  lancarImportada(t, categoria, mes) {
+    const all = this.getDespesas();
+    all.push({
+      id: Date.now() + Math.floor(Math.random() * 1000), mes, categoria,
+      descricao: t.descricao, valor: t.valor, parcela: t.parcela || null,
+      cartao: t.cartao || null, data: t.data || null, origem: 'openfinance', origemId: t.id,
+      criado_em: new Date().toISOString(),
+    });
+    this.saveDespesas(all);
+    this.aprenderRegra(t.descricao, categoria);
+    this.marcarVisto(t.id, 'lancado');
+    this.savePendentes(this.getPendentes().filter(x => x.id !== t.id));
+  },
+  ignorarImportada(t) {
+    this.marcarVisto(t.id, 'ignorado');
+    this.savePendentes(this.getPendentes().filter(x => x.id !== t.id));
   },
 
   // ── Utilitários ───────────────────────────────────────────

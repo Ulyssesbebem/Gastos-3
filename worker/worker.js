@@ -1,0 +1,119 @@
+// Gastos 3 — Worker da Cloudflare que busca as compras dos cartões na Pluggy (MeuPluggy).
+//
+// Variáveis (Cloudflare → Worker → Settings → Variables and Secrets), todas do tipo "Secret":
+//   PLUGGY_CLIENT_ID      → Client ID do painel da Pluggy
+//   PLUGGY_CLIENT_SECRET  → Client Secret do painel da Pluggy
+//   APP_TOKEN             → senha longa e aleatória; a mesma vai nas configurações do app
+//   ITEMS                 → itens e nomes dos cartões, separados por ;  ex.:
+//                           id-do-item-1=Itaú;id-do-item-2=Nubank;id-do-item-3=C6 Bank;id-do-item-4=Porto
+//
+// Rota: GET /transacoes?desde=AAAA-MM-DD   (cabeçalho Authorization: Bearer <APP_TOKEN>)
+// Devolve só compras de cartão de crédito, com o mínimo de dados.
+
+const API = 'https://api.pluggy.ai';
+const ORIGENS = ['https://ulyssesbebem.github.io'];
+
+export default {
+  async fetch(req, env) {
+    const origem = req.headers.get('Origin') || '';
+    const cors = {
+      'Access-Control-Allow-Origin': ORIGENS.includes(origem) ? origem : ORIGENS[0],
+      'Access-Control-Allow-Headers': 'Authorization',
+      'Access-Control-Allow-Methods': 'GET, OPTIONS',
+      'Vary': 'Origin',
+    };
+    if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
+
+    const json = (obj, status = 200) =>
+      new Response(JSON.stringify(obj), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+
+    const auth = req.headers.get('Authorization') || '';
+    if (!env.APP_TOKEN || !iguais(auth, `Bearer ${env.APP_TOKEN}`)) return json({ erro: 'não autorizado' }, 401);
+
+    const url = new URL(req.url);
+    if (url.pathname !== '/transacoes') return json({ erro: 'rota inexistente' }, 404);
+
+    const desde = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get('desde') || '')
+      ? url.searchParams.get('desde')
+      : new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
+
+    try {
+      const apiKey = await autenticar(env);
+      const itens = (env.ITEMS || '').split(';').map(s => s.trim()).filter(Boolean).map(s => {
+        const i = s.indexOf('=');
+        return { id: s.slice(0, i).trim(), cartao: s.slice(i + 1).trim() };
+      });
+
+      const saida = [];
+      const erros = [];
+      for (const item of itens) {
+        try {
+          const contas = await get(apiKey, `/accounts?itemId=${encodeURIComponent(item.id)}&type=CREDIT`);
+          for (const conta of contas.results || []) {
+            for (const t of await todasTransacoes(apiKey, conta.id, desde)) {
+              if (!ehCompra(t)) continue;
+              const cc = t.creditCardMetadata || {};
+              saida.push({
+                id: t.id,
+                descricao: (t.merchant && (t.merchant.businessName || t.merchant.name)) || t.description || 'Compra',
+                valor: Math.round(Math.abs(t.amount) * 100) / 100,
+                data: String(cc.purchaseDate || t.date).slice(0, 10),
+                lancamento: String(t.date).slice(0, 10),
+                parcela: cc.totalInstallments > 1 ? `${cc.installmentNumber}/${cc.totalInstallments}` : null,
+                cartao: item.cartao,
+              });
+            }
+          }
+        } catch (e) {
+          erros.push(item.cartao);
+        }
+      }
+      saida.sort((a, b) => a.data.localeCompare(b.data));
+      return json({ transacoes: saida, erros });
+    } catch (e) {
+      return json({ erro: 'falha ao falar com a Pluggy' }, 502);
+    }
+  },
+};
+
+// Compra = débito no cartão. Ficam de fora pagamentos de fatura, estornos e créditos.
+function ehCompra(t) {
+  if (t.type !== 'DEBIT') return false;
+  if (t.status && t.status !== 'POSTED' && t.status !== 'PENDING') return false;
+  const d = `${t.description || ''} ${t.descriptionRaw || ''}`.toLowerCase();
+  if (/pagamento|pgto|pag fatura|payment|estorno|credito de|anuidade estornada/.test(d)) return false;
+  return true;
+}
+
+async function autenticar(env) {
+  const r = await fetch(`${API}/auth`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ clientId: env.PLUGGY_CLIENT_ID, clientSecret: env.PLUGGY_CLIENT_SECRET }),
+  });
+  if (!r.ok) throw new Error('auth');
+  return (await r.json()).apiKey;
+}
+
+async function get(apiKey, caminho) {
+  const r = await fetch(API + caminho, { headers: { 'X-API-KEY': apiKey } });
+  if (!r.ok) throw new Error(`${r.status}`);
+  return r.json();
+}
+
+async function todasTransacoes(apiKey, contaId, desde) {
+  const lista = [];
+  for (let pagina = 1; pagina <= 20; pagina++) {
+    const r = await get(apiKey, `/transactions?accountId=${contaId}&from=${desde}&pageSize=500&page=${pagina}`);
+    lista.push(...(r.results || []));
+    if (!r.totalPages || pagina >= r.totalPages) break;
+  }
+  return lista;
+}
+
+function iguais(a, b) {
+  if (a.length !== b.length) return false;
+  let x = 0;
+  for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return x === 0;
+}

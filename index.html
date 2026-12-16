@@ -82,6 +82,7 @@ header h1{font-size:1.1rem;font-weight:600}
   </div>
 </header>
 
+<a href="pendentes.html" id="aviso-pendentes" style="display:none;margin:12px 16px 0;padding:14px 16px;background:#6c5ce7;color:white;border-radius:12px;text-decoration:none;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,.12)"></a>
 <div class="container" id="conteudo"></div>
 
 <!-- Modal editar despesa -->
@@ -505,6 +506,18 @@ function renderizar() {
 
 document.addEventListener('DOMContentLoaded', renderizar);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+
+// Aviso de compras novas vindas dos cartões
+function mostrarAvisoPendentes(n) {
+  const el = document.getElementById('aviso-pendentes');
+  if (!n) { el.style.display = 'none'; return; }
+  el.textContent = `💳 ${n} ${n === 1 ? 'gasto novo' : 'gastos novos'} do cartão — toque para classificar`;
+  el.style.display = 'block';
+}
+if (DB.importAtivo()) {
+  mostrarAvisoPendentes(DB.getPendentes().length);
+  DB.buscarPendentes().then(f => mostrarAvisoPendentes(f.length)).catch(() => {});
+}
 </script>
 </body>
 </html>

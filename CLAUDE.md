@@ -85,3 +85,11 @@ Quando acabar, adicionar mais seriais em `ativacao.html` e subir no GitHub.
 | Lista de Compras | `Aplicativo de compras\` | Repositório próprio | PWA simples de lista de compras |
 | Gastos 2 | `Aplicativo gastos 2\` | Gastos-2 | PWA local com compartilhamento via Canvas |
 | Gastos 3 | `Aplicativo gastos 3\` | Gastos-3 | **Este app** — versão genérica para venda |
+
+## Importação automática dos cartões (Open Finance)
+Uso pessoal do Ulysses (o app não é mais vendido).
+- `worker/worker.js` roda na Cloudflare (Worker `gastoscartoes`) e busca, via Pluggy/MeuPluggy, só as compras de cartão de crédito (Itaú, Nubank, C6, Porto).
+- Secrets no Worker: `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET`, `APP_TOKEN`, `ITEMS` (`itemId=Cartão;...`). Nada disso vai para o repositório.
+- `pendentes.html` mostra uma compra por vez e pergunta a categoria; aprende pela loja (`g3_regras`).
+- Endereço do Worker e APP_TOKEN ficam só no celular (`g3_import`). Outras chaves: `g3_pendentes`, `g3_vistos`.
+- MeuPluggy sincroniza a cada ~24h; autorização vale 1 ano.

@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gastos do cartão</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#2c3e50">
+<style>
+:root{--verde:#2ecc71;--vermelho:#e74c3c;--roxo:#6c5ce7;--cinza:#ecf0f1;--cinza-escuro:#95a5a6;--texto:#2c3e50;--sombra:0 2px 8px rgba(0,0,0,.12)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f0f2f5;color:var(--texto);font-size:15px}
+header{background:var(--texto);color:#fff;padding:16px 20px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:10;box-shadow:var(--sombra)}
+header a{color:#fff;text-decoration:none;font-size:1.3rem}
+header h1{font-size:1.1rem;font-weight:600;flex:1}
+header button{background:none;border:none;color:#fff;font-size:1.2rem;cursor:pointer}
+.container{max-width:560px;margin:0 auto;padding:16px}
+.card{background:#fff;border-radius:16px;box-shadow:var(--sombra);padding:20px;margin-bottom:16px}
+.contador{font-size:.8rem;color:var(--cinza-escuro);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px}
+.desc{font-size:1.25rem;font-weight:700;word-break:break-word}
+.valor{font-size:2rem;font-weight:800;color:var(--vermelho);margin:8px 0}
+.meta{font-size:.85rem;color:var(--cinza-escuro)}
+.pergunta{font-weight:600;margin:18px 0 10px}
+.cats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cat{border:2px solid var(--cinza);background:#fff;border-radius:12px;padding:14px 10px;font-size:.95rem;font-weight:600;cursor:pointer;text-align:left;display:flex;gap:8px;align-items:center;color:var(--texto)}
+.cat:active{transform:scale(.98)}
+.cat.sugerida{border-color:var(--roxo);background:#f3f1ff}
+.cat .tag{font-size:.65rem;font-weight:700;color:var(--roxo);text-transform:uppercase;margin-left:auto}
+.linha{display:flex;gap:10px;align-items:center;margin-top:14px}
+.linha label{font-size:.8rem;color:var(--cinza-escuro)}
+.linha select{flex:1;border:1.5px solid #ddd;border-radius:8px;padding:8px 10px;font-size:.9rem;background:#fff}
+.acoes{display:flex;gap:10px;margin-top:16px}
+.btn{flex:1;border:none;border-radius:10px;padding:12px;font-size:.9rem;font-weight:600;cursor:pointer}
+.btn.cinza{background:var(--cinza);color:var(--texto)}
+.btn.roxo{background:var(--roxo);color:#fff}
+.vazio{text-align:center;padding:40px 20px;color:var(--cinza-escuro)}
+.vazio .grande{font-size:3rem;margin-bottom:10px}
+.erro{background:#fdecea;color:var(--vermelho);border-radius:10px;padding:12px;font-size:.85rem;margin-bottom:12px}
+.campo{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
+.campo label{font-size:.8rem;color:var(--cinza-escuro)}
+.campo input,.campo select{border:1.5px solid #ddd;border-radius:8px;padding:10px;font-size:.95rem}
+.nota{font-size:.8rem;color:var(--cinza-escuro);line-height:1.4}
+</style>
+</head>
+<body>
+<header>
+  <a href="index.html">←</a>
+  <h1>💳 Gastos do cartão</h1>
+  <button onclick="mostrarConfig()" title="Configurar">⚙️</button>
+</header>
+<div class="container" id="conteudo"></div>
+
+<script src="db.js"></script>
+<script>
+let carregando = false;
+let erro = '';
+
+function opcoesMes(dataISO) {
+  const base = (dataISO || DB.hoje()).slice(0, 7);
+  const meses = [DB.mesAnterior(base), base, DB.mesProximo(base)];
+  return meses.map(m => `<option value="${m}" ${m === base ? 'selected' : ''}>${DB.formatarMes(m)}</option>`).join('');
+}
+
+function render() {
+  const el = document.getElementById('conteudo');
+  if (!DB.importAtivo()) { mostrarConfig(); return; }
+
+  const fila = DB.getPendentes();
+  const cfg = DB.getImport();
+  let html = '';
+  if (erro) html += `<div class="erro">${DB.escHtml(erro)}</div>`;
+  if (cfg.erros && cfg.erros.length) html += `<div class="erro">Não consegui ler: ${DB.escHtml(cfg.erros.join(', '))}. Pode ser preciso renovar a autorização no MeuPluggy.</div>`;
+
+  if (!fila.length) {
+    html += `<div class="card vazio">
+      <div class="grande">${carregando ? '⏳' : '✅'}</div>
+      <div>${carregando ? 'Buscando compras nos cartões…' : 'Tudo classificado!'}</div>
+      ${cfg.ultimaBusca ? `<div class="nota" style="margin-top:8px">Última busca: ${new Date(cfg.ultimaBusca).toLocaleString('pt-BR')}</div>` : ''}
+      <div class="acoes"><button class="btn cinza" onclick="atualizar()">Buscar de novo</button><a class="btn roxo" href="index.html" style="text-decoration:none;text-align:center">Voltar</a></div>
+    </div>`;
+    el.innerHTML = html;
+    return;
+  }
+
+  const t = fila[0];
+  const sugestao = DB.sugerirCategoria(t.descricao);
+  const cats = DB.getCategorias();
+  const ordem = sugestao ? [...cats].sort((a, b) => (b.chave === sugestao) - (a.chave === sugestao)) : cats;
+  const meta = [t.cartao, new Date(t.data + 'T12:00').toLocaleDateString('pt-BR'), t.parcela ? `parcela ${t.parcela}` : ''].filter(Boolean).join(' · ');
+
+  html += `<div class="card">
+    <div class="contador">${fila.length} ${fila.length === 1 ? 'pendente' : 'pendentes'}</div>
+    <div class="desc">${DB.escHtml(t.descricao)}</div>
+    <div class="valor">R$ ${DB.fmt(t.valor)}</div>
+    <div class="meta">${DB.escHtml(meta)}</div>
+    <div class="pergunta">Pra onde vai esse gasto?</div>
+    <div class="cats">
+      ${ordem.map(c => `<button class="cat ${c.chave === sugestao ? 'sugerida' : ''}" onclick="lancar('${c.chave}')">
+        <span>${c.emoji}</span><span>${DB.escHtml(c.nome)}</span>${c.chave === sugestao ? '<span class="tag">sugerido</span>' : ''}
+      </button>`).join('')}
+    </div>
+    <div class="linha"><label>Mês</label><select id="sel-mes">${opcoesMes(t.lancamento || t.data)}</select></div>
+    <div class="acoes">
+      <button class="btn cinza" onclick="ignorar()">Ignorar</button>
+      <button class="btn cinza" onclick="pular()">Depois</button>
+    </div>
+  </div>`;
+  el.innerHTML = html;
+}
+
+function lancar(categoria) {
+  const t = DB.getPendentes()[0];
+  if (!t) return;
+  DB.lancarImportada(t, categoria, document.getElementById('sel-mes').value);
+  render();
+}
+function ignorar() {
+  const t = DB.getPendentes()[0];
+  if (!t || !confirm('Ignorar este gasto? Ele não vai entrar no app.')) return;
+  DB.ignorarImportada(t);
+  render();
+}
+function pular() {
+  const fila = DB.getPendentes();
+  if (fila.length < 2) return;
+  fila.push(fila.shift());
+  DB.savePendentes(fila);
+  render();
+}
+
+async function atualizar() {
+  carregando = true; erro = ''; render();
+  try { await DB.buscarPendentes(); }
+  catch (e) { erro = e.message || 'Erro ao buscar'; }
+  carregando = false; render();
+}
+
+function mostrarConfig() {
+  const c = DB.getImport();
+  document.getElementById('conteudo').innerHTML = `<div class="card">
+    <div class="desc" style="font-size:1.1rem;margin-bottom:12px">Conexão com os cartões</div>
+    <div class="campo"><label>Endereço do Worker</label><input id="cf-url" type="url" placeholder="https://gastos.seunome.workers.dev" value="${DB.escHtml(c.url || '')}"></div>
+    <div class="campo"><label>Senha do Worker (APP_TOKEN)</label><input id="cf-token" type="password" value="${DB.escHtml(c.token || '')}"></div>
+    ${c.ultimaBusca ? '' : `<div class="campo"><label>Na primeira busca, trazer compras dos últimos</label>
+      <select id="cf-dias"><option value="7">7 dias</option><option value="15">15 dias</option><option value="30" selected>30 dias</option><option value="60">60 dias</option></select></div>`}
+    <p class="nota">Esses dados ficam só neste celular.</p>
+    <div class="acoes">
+      ${DB.importAtivo() ? '<button class="btn cinza" onclick="render()">Cancelar</button>' : ''}
+      <button class="btn roxo" onclick="salvarConfig()">Salvar e buscar</button>
+    </div>
+  </div>`;
+}
+
+function salvarConfig() {
+  const c = DB.getImport();
+  c.url = document.getElementById('cf-url').value.trim();
+  c.token = document.getElementById('cf-token').value.trim();
+  const dias = document.getElementById('cf-dias');
+  if (dias) c.diasIniciais = Number(dias.value);
+  if (!/^https:\/\//.test(c.url) || !c.token) { alert('Preencha o endereço (https://…) e a senha.'); return; }
+  DB.saveImport(c);
+  atualizar();
+}
+
+if (!localStorage.getItem('g3_ativado')) location.href = 'ativacao.html';
+else if (!DB.isConfigured()) location.href = 'setup.html';
+else if (DB.importAtivo()) atualizar();
+else render();
+</script>
+</body>
+</html>
