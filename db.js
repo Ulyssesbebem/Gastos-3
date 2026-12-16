@@ -201,32 +201,33 @@ const DB = {
     const vistos = this.getVistos();
     const fila = this.getPendentes();
     const naFila = new Set(fila.map(t => t.id));
-    // Na primeira busca, descobre onde começa a fatura aberta de cada cartão:
+    // Para cada cartão que aparece pela primeira vez, descobre onde começa a fatura aberta:
     // o dia seguinte à última compra de fatura já fechada (informação do Open Finance).
     // Se o banco não informar, usa os últimos 30 dias.
-    if (!cfg.corte) {
-      cfg.corte = {}; cfg.corteOrigem = {};
-      const ult = {};
-      (dados.transacoes || []).forEach(t => {
-        const d = t.lancamento || t.data;
-        if (t.fechada === true && (!ult[t.cartao] || d > ult[t.cartao])) ult[t.cartao] = d;
-      });
-      const cartoes = new Set((dados.transacoes || []).map(t => t.cartao));
-      cartoes.forEach(c => {
-        if (ult[c]) {
-          const x = new Date(ult[c] + 'T12:00'); x.setDate(x.getDate() + 1);
-          cfg.corte[c] = x.toISOString().slice(0, 10); cfg.corteOrigem[c] = 'fatura';
-        } else {
-          cfg.corte[c] = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10); cfg.corteOrigem[c] = 'estimado';
-        }
-      });
-    }
+    cfg.corte = cfg.corte || {}; cfg.corteOrigem = cfg.corteOrigem || {};
+    const ult = {};
+    const comCorteNovo = new Set();
+    (dados.transacoes || []).forEach(t => {
+      if (cfg.corte[t.cartao]) return;
+      comCorteNovo.add(t.cartao);
+      const d = t.lancamento || t.data;
+      if (t.fechada === true && (!ult[t.cartao] || d > ult[t.cartao])) ult[t.cartao] = d;
+    });
+    comCorteNovo.forEach(c => {
+      if (ult[c]) {
+        const x = new Date(ult[c] + 'T12:00'); x.setDate(x.getDate() + 1);
+        cfg.corte[c] = x.toISOString().slice(0, 10); cfg.corteOrigem[c] = 'fatura';
+      } else {
+        cfg.corte[c] = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10); cfg.corteOrigem[c] = 'estimado';
+      }
+    });
     const antesDoCorte = t => (cfg.corte[t.cartao] && (t.lancamento || t.data) < cfg.corte[t.cartao]);
     (dados.transacoes || []).forEach(t => { if (!vistos[t.id] && !naFila.has(t.id) && !antesDoCorte(t)) fila.push(t); });
     fila.sort((a, b) => a.data.localeCompare(b.data));
     this.savePendentes(fila);
-    cfg.ultimaBusca = new Date().toISOString();
     cfg.erros = dados.erros || [];
+    // Só avança a data da busca quando todos os cartões foram lidos; senão, a próxima busca olha de novo desde o começo.
+    if (!cfg.erros.length) cfg.ultimaBusca = new Date().toISOString();
     this.saveImport(cfg);
     return fila;
   },

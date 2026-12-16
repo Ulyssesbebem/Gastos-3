@@ -162,6 +162,8 @@ function salvarConfig() {
   c.url = document.getElementById('cf-url').value.trim();
   c.token = document.getElementById('cf-token').value.trim();
   if (!/^https:\/\//.test(c.url) || !c.token) { alert('Preencha o endereço (https://…) e a senha.'); return; }
+  // Salvar de novo recomeça do zero (útil depois de corrigir algo no Worker)
+  delete c.ultimaBusca; delete c.corte; delete c.corteOrigem; delete c.erros;
   DB.saveImport(c);
   atualizar();
 }
