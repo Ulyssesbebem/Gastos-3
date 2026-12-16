@@ -109,7 +109,7 @@ function faturaFechada(t, cc, fechadas) {
 // Mostra como cada banco informa as faturas, sem valores nem nomes de lojas.
 async function diagnostico(env) {
   const apiKey = await autenticar(env);
-  const desde = new Date(Date.now() - 75 * 864e5).toISOString().slice(0, 10);
+  const desde = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10);
   const saida = [];
   for (const s of (env.ITEMS || '').split(';').map(x => x.trim()).filter(Boolean)) {
     const i = s.indexOf('='); const id = s.slice(0, i).trim(); const cartao = s.slice(i + 1).trim();
@@ -120,14 +120,17 @@ async function diagnostico(env) {
         const c = { tipo: conta.subtype, fechamento: (conta.creditData || {}).balanceCloseDate || null, vencimento: (conta.creditData || {}).balanceDueDate || null, faturas: [], grupos: {}, status: {} };
         try {
           const b = await get(apiKey, `/bills?accountId=${conta.id}&pageSize=100`);
-          c.faturas = (b.results || []).slice(0, 4).map(x => ({ id: String(x.id).slice(0, 6), vencimento: String(x.dueDate || '').slice(0, 10) }));
+          c.faturas = (b.results || []).slice(0, 4).map(x => ({ id: String(x.id).slice(0, 6), vencimento: String(x.dueDate || '').slice(0, 10), total: x.totalAmount }));
         } catch (e) { c.faturas = 'erro: ' + e.message; }
         for (const t of await todasTransacoes(apiKey, conta.id, desde)) {
           c.status[t.status || '?'] = (c.status[t.status || '?'] || 0) + 1;
-          const bid = (t.creditCardMetadata || {}).billId ? String(t.creditCardMetadata.billId).slice(0, 6) : 'sem fatura';
+          const cc = t.creditCardMetadata || {};
+          const bid = cc.billId ? String(cc.billId).slice(0, 6) : `sem fatura (${t.status || '?'})`;
           const d = String(t.date).slice(0, 10);
-          const g = c.grupos[bid] = c.grupos[bid] || { n: 0, de: d, ate: d };
+          const g = c.grupos[bid] = c.grupos[bid] || { n: 0, de: d, ate: d, parcelas: 0, soma: 0 };
           g.n++; if (d < g.de) g.de = d; if (d > g.ate) g.ate = d;
+          if (cc.totalInstallments > 1) g.parcelas++;
+          if (t.type === 'DEBIT') g.soma = Math.round((g.soma + Math.abs(t.amount)) * 100) / 100;
         }
         r.contas.push(c);
       }
