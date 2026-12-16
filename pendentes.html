@@ -197,7 +197,32 @@ function mostrarConfig() {
       ${DB.importAtivo() ? '<button class="btn cinza" onclick="render()">Cancelar</button>' : ''}
       <button class="btn roxo" onclick="salvarConfig()">Salvar e buscar</button>
     </div>
+    ${DB.importAtivo() ? '<button class="btn cinza" style="width:100%;margin-top:10px" onclick="diagnostico()">🔍 Diagnóstico das faturas</button>' : ''}
   </div>`;
+}
+
+async function diagnostico() {
+  const c = DB.getImport();
+  const el = document.getElementById('conteudo');
+  el.innerHTML = '<div class="card vazio"><div class="grande">⏳</div>Consultando os bancos…</div>';
+  try {
+    const r = await fetch(`${c.url.replace(/\/+$/, '')}/diagnostico`, { headers: { Authorization: `Bearer ${c.token}` }, cache: 'no-store' });
+    const j = await r.json();
+    const txt = (j.diagnostico || [j]).map(b => {
+      if (b.erro) return `<b>${DB.escHtml(b.cartao || '')}</b>: ${DB.escHtml(b.erro)}`;
+      return `<b>${DB.escHtml(b.cartao)}</b> (${b.contas.length} conta${b.contas.length === 1 ? '' : 's'} de cartão)` + b.contas.map((ct, i) =>
+        `<br>• Conta ${i + 1}: fechamento ${ct.fechamento || '—'}, vencimento ${ct.vencimento || '—'}` +
+        `<br>&nbsp;&nbsp;status: ${DB.escHtml(JSON.stringify(ct.status))}` +
+        `<br>&nbsp;&nbsp;faturas: ${DB.escHtml(typeof ct.faturas === 'string' ? ct.faturas : ct.faturas.map(f => f.id + ' venc. ' + f.vencimento).join('; ') || 'nenhuma')}` +
+        Object.entries(ct.grupos).map(([id, g]) => `<br>&nbsp;&nbsp;grupo ${DB.escHtml(id)}: ${g.n} compras, ${g.de} a ${g.ate}`).join('')
+      ).join('');
+    }).join('<br><br>');
+    el.innerHTML = `<div class="card"><div class="desc" style="font-size:1rem;margin-bottom:10px">Diagnóstico das faturas</div>
+      <div class="nota" style="font-size:.8rem;line-height:1.5">${txt}</div>
+      <div class="acoes"><button class="btn roxo" onclick="render()">Voltar</button></div></div>`;
+  } catch (e) {
+    el.innerHTML = `<div class="card"><div class="erro">Não consegui rodar o diagnóstico. O Worker está com o código novo?</div><div class="acoes"><button class="btn roxo" onclick="render()">Voltar</button></div></div>`;
+  }
 }
 
 function salvarConfig() {

@@ -7,7 +7,7 @@
 //   ITEMS                 → itens e nomes dos cartões, separados por ;  ex.:
 //                           id-do-item-1=Itaú;id-do-item-2=Nubank;id-do-item-3=C6 Bank;id-do-item-4=Porto
 //
-// Rota: GET /transacoes?desde=AAAA-MM-DD   (cabeçalho Authorization: Bearer <APP_TOKEN>)
+// Rotas: GET /transacoes?desde=AAAA-MM-DD e GET /diagnostico   (cabeçalho Authorization: Bearer <APP_TOKEN>)
 // Devolve só compras de cartão de crédito, com o mínimo de dados.
 
 const API = 'https://api.pluggy.ai';
@@ -31,6 +31,9 @@ export default {
     if (!env.APP_TOKEN || !iguais(auth, `Bearer ${env.APP_TOKEN}`)) return json({ erro: 'não autorizado' }, 401);
 
     const url = new URL(req.url);
+    if (url.pathname === '/diagnostico') {
+      try { return json(await diagnostico(env)); } catch (e) { return json({ erro: String(e.message || e) }, 502); }
+    }
     if (url.pathname !== '/transacoes') return json({ erro: 'rota inexistente' }, 404);
 
     const desde = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get('desde') || '')
@@ -101,6 +104,37 @@ function faturaFechada(t, cc, fechadas) {
   if (cc.billId && fechadas && fechadas.has(cc.billId)) return true;
   if (fechadas && fechadas.size && !cc.billId) return false;
   return null;
+}
+
+// Mostra como cada banco informa as faturas, sem valores nem nomes de lojas.
+async function diagnostico(env) {
+  const apiKey = await autenticar(env);
+  const desde = new Date(Date.now() - 75 * 864e5).toISOString().slice(0, 10);
+  const saida = [];
+  for (const s of (env.ITEMS || '').split(';').map(x => x.trim()).filter(Boolean)) {
+    const i = s.indexOf('='); const id = s.slice(0, i).trim(); const cartao = s.slice(i + 1).trim();
+    const r = { cartao, contas: [] };
+    try {
+      const contas = await get(apiKey, `/accounts?itemId=${encodeURIComponent(id)}&type=CREDIT`);
+      for (const conta of contas.results || []) {
+        const c = { tipo: conta.subtype, fechamento: (conta.creditData || {}).balanceCloseDate || null, vencimento: (conta.creditData || {}).balanceDueDate || null, faturas: [], grupos: {}, status: {} };
+        try {
+          const b = await get(apiKey, `/bills?accountId=${conta.id}&pageSize=100`);
+          c.faturas = (b.results || []).slice(0, 4).map(x => ({ id: String(x.id).slice(0, 6), vencimento: String(x.dueDate || '').slice(0, 10) }));
+        } catch (e) { c.faturas = 'erro: ' + e.message; }
+        for (const t of await todasTransacoes(apiKey, conta.id, desde)) {
+          c.status[t.status || '?'] = (c.status[t.status || '?'] || 0) + 1;
+          const bid = (t.creditCardMetadata || {}).billId ? String(t.creditCardMetadata.billId).slice(0, 6) : 'sem fatura';
+          const d = String(t.date).slice(0, 10);
+          const g = c.grupos[bid] = c.grupos[bid] || { n: 0, de: d, ate: d };
+          g.n++; if (d < g.de) g.de = d; if (d > g.ate) g.ate = d;
+        }
+        r.contas.push(c);
+      }
+    } catch (e) { r.erro = e.message; }
+    saida.push(r);
+  }
+  return { diagnostico: saida };
 }
 
 async function autenticar(env) {

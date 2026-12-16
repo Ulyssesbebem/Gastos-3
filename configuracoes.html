@@ -136,6 +136,7 @@ input:checked+.slider:before{transform:translateX(22px)}
     <div class="card-titulo">Avançado</div>
     <div class="card-body">
       <button class="btn-salvar" style="background:#e67e22;margin-bottom:10px" onclick="location.href='setup.html'">🔄 Refazer configuração inicial</button>
+      <button class="btn-danger" style="margin-bottom:10px" onclick="apagarLancamentos()">🧹 Apagar só os lançamentos</button>
       <button class="btn-danger" onclick="apagarTudo()">🗑️ Apagar todos os dados</button>
     </div>
   </div>
@@ -241,6 +242,17 @@ function atualizarModos() {
   DB.saveConfig(cfg);
   document.getElementById('tog-casa').checked = cfg.modoCasa;
   document.getElementById('tog-cartao').checked = cfg.modoCartao;
+}
+
+// Apaga gastos e receitas, mas mantém pessoas, categorias, configurações e as sugestões aprendidas.
+// As compras dos cartões voltam para a fila na próxima busca.
+function apagarLancamentos() {
+  if (!confirm('Apagar todos os gastos e receitas lançados? Pessoas e configurações continuam.')) return;
+  if (!confirm('Tem certeza? Os lançamentos não podem ser recuperados.')) return;
+  ['g3_despesas','g3_receitas','g3_vistos','g3_compras','g3_pendentes'].forEach(k => localStorage.removeItem(k));
+  const imp = DB.getImport(); delete imp.ultimaBusca; delete imp.erros; DB.saveImport(imp);
+  alert('Lançamentos apagados.');
+  location.href = 'index.html';
 }
 
 function apagarTudo() {
