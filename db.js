@@ -259,6 +259,24 @@ const DB = {
 
   // Lança uma compra importada como despesa, sem gerar parcelas futuras
   // (o banco manda cada parcela no mês em que ela cai).
+  // Mês da fatura em que uma data cai, pelo dia de início da fatura do cartão.
+  // Ex.: Nubank começa dia 25 → lançamento em 26/11 é da fatura de dezembro; Itaú começa dia 1 → 05/12 é dezembro.
+  mesFatura(cartao, dataISO) {
+    const corte = (this.getImport().corte || {})[cartao];
+    if (!corte || !dataISO) return null;
+    const ini = parseInt(corte.slice(8, 10));
+    const [a, m, d] = dataISO.slice(0, 10).split('-').map(Number);
+    let mes = `${a}-${String(m).padStart(2, '0')}`;
+    if (d >= ini) { if (ini > 15) mes = this.mesProximo(mes); }
+    else { if (ini <= 15) mes = this.mesAnterior(mes); }
+    return mes;
+  },
+  // Mês sugerido = mês da fatura (fatura que vence em janeiro → dezembro). Sem data de início da fatura, usa o mês da data.
+  mesSugerido(t) {
+    const d = t.lancamento || t.data;
+    return this.mesFatura(t.cartao, d) || d.slice(0, 7);
+  },
+
   // Identifica a compra original (todas as parcelas têm a mesma chave).
   chaveCompra(t) {
     const desc = String(t.descricao || '').toLowerCase().replace(/\b\d{1,2}\s*\/\s*\d{1,2}\b/g, '').replace(/\s+/g, ' ').trim();
@@ -278,8 +296,7 @@ const DB = {
     if (jaTem) { this.marcarVisto(t.id, 'lancado'); return true; }
     if (compra.ignorada) { this.marcarVisto(t.id, 'ignorado'); return true; }
     // parcela nova de compra já classificada: lança direto no mês dela
-    const mes = (t.lancamento || t.data).slice(0, 7);
-    this.lancarUma(t, compra.categoria, mes);
+    this.lancarUma(t, compra.categoria, this.mesSugerido(t));
     return true;
   },
 

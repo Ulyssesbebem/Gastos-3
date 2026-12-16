@@ -57,8 +57,8 @@ header button{background:none;border:none;color:#fff;font-size:1.2rem;cursor:poi
 let carregando = false;
 let erro = '';
 
-function opcoesMes(dataISO) {
-  const base = (dataISO || DB.hoje()).slice(0, 7);
+function opcoesMes(mesBase) {
+  const base = (mesBase || DB.hoje()).slice(0, 7);
   const meses = [DB.mesAnterior(base), base, DB.mesProximo(base)];
   return meses.map(m => `<option value="${m}" ${m === base ? 'selected' : ''}>${DB.formatarMes(m)}</option>`).join('');
 }
@@ -104,7 +104,7 @@ function render() {
         ${c.chave === sugestao ? '<span class="tag">sugerido</span>' : ''}<span>${c.emoji}</span><span>${DB.escHtml(c.nome)}</span>
       </button>`).join('')}
     </div>
-    <div class="linha"><label>Mês</label><select id="sel-mes">${opcoesMes(t.lancamento || t.data)}</select></div>
+    <div class="linha"><label>Mês</label><select id="sel-mes">${opcoesMes(DB.mesSugerido(t))}</select></div>
     <div class="acoes">
       <button class="btn cinza" onclick="ignorar()">Ignorar</button>
       <button class="btn cinza" onclick="pular()">Depois</button>
