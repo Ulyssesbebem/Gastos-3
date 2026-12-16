@@ -118,10 +118,12 @@ function render() {
 function totaisFatura(cfg) {
   const c = cfg.corte || {}; const tot = {};
   const soma = (cartao, valor) => { tot[cartao] = tot[cartao] || { n: 0, v: 0 }; tot[cartao].n++; tot[cartao].v += valor; };
-  const naFatura = (cartao, d) => c[cartao] && d && d >= c[cartao] && d <= DB.fimFatura(cartao); // parcelas de faturas seguintes ficam fora
-  DB.getPendentes().forEach(t => { if (naFatura(t.cartao, t.lancamento || t.data)) soma(t.cartao, t.valor); });
+  // Na fatura atual: dentro do período, ou marcada pelo banco como fatura atual (mesmo com data anterior).
+  // Parcelas de faturas seguintes (depois do fechamento) ficam fora.
+  const naFatura = (cartao, d, aberta) => c[cartao] && d && d <= DB.fimFatura(cartao) && (d >= c[cartao] || aberta);
+  DB.getPendentes().forEach(t => { if (naFatura(t.cartao, t.lancamento || t.data, t.fechada === false)) soma(t.cartao, t.valor); });
   DB.getDespesas().forEach(d => {
-    if (d.origem === 'openfinance' && !d.previsto && naFatura(d.cartao, d.lancamento || d.data)) soma(d.cartao, d.valor);
+    if (d.origem === 'openfinance' && !d.previsto && naFatura(d.cartao, d.lancamento || d.data, d.faturaAberta)) soma(d.cartao, d.valor);
   });
   return tot;
 }

@@ -197,7 +197,10 @@ const DB = {
     if (!cfg.url || !cfg.token) return this.getPendentes();
     // Busca sempre desde o início da fatura aberta (o mais antigo entre os cartões).
     const cortes = Object.values(cfg.corte || {}).sort();
-    const desde = cortes.length ? cortes[0] : new Date(Date.now() - 70 * 864e5).toISOString().slice(0, 10);
+    // (olha 60 dias antes, para pegar o que o banco ainda marca como fatura atual com data anterior)
+    const desde = cortes.length
+      ? new Date(new Date(cortes[0] + 'T12:00').getTime() - 60 * 864e5).toISOString().slice(0, 10)
+      : new Date(Date.now() - 70 * 864e5).toISOString().slice(0, 10);
     let r;
     try {
       r = await fetch(`${cfg.url.replace(/\/+$/, '')}/transacoes?desde=${desde}`, {
@@ -238,7 +241,8 @@ const DB = {
         cfg.corte[c] = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10); cfg.corteOrigem[c] = 'estimado';
       }
     });
-    const antesDoCorte = t => (cfg.corte[t.cartao] && (t.lancamento || t.data) < cfg.corte[t.cartao]);
+    // Antes do início da fatura = fatura já paga. Exceção: o banco marca como fatura atual (pendente).
+    const antesDoCorte = t => t.fechada !== false && (cfg.corte[t.cartao] && (t.lancamento || t.data) < cfg.corte[t.cartao]);
     // Parcelas de uma compra já classificada entram sozinhas, na mesma categoria.
     const ids = new Set(fila.map(t => t.id));
     const filaAtual = [...fila];
@@ -324,7 +328,7 @@ const DB = {
       id: Date.now() + Math.floor(Math.random() * 100000), mes, categoria,
       descricao: t.descricao, valor: t.valor, parcela: t.parcela || null,
       cartao: t.cartao || null, data: t.data || null, lancamento: t.lancamento || null,
-      origem: 'openfinance', origemId: t.id || null, chaveCompra: this.chaveCompra(t),
+      origem: 'openfinance', origemId: t.id || null, chaveCompra: this.chaveCompra(t), faturaAberta: t.fechada === false || undefined,
       criado_em: new Date().toISOString(), ...extra,
     });
     this.saveDespesas(all);
