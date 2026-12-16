@@ -21,7 +21,7 @@ Hospedado no GitHub Pages: `https://ulyssesbebem.github.io/Gastos-3/`
 | `index.html` | App principal — renderiza tudo via JS |
 | `configuracoes.html` | Configurações: pessoas, categorias, modos |
 | `db.js` | Camada de dados (localStorage, prefix `g3_`) |
-| `sw.js` | Service Worker — cache offline (versão atual: v3) |
+| `sw.js` | Service Worker — rede primeiro, cache só offline (versão atual: v7) |
 | `manifest.json` | Manifest PWA |
 
 ## Fluxo do usuário
