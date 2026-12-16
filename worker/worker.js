@@ -90,14 +90,15 @@ function ehCompra(t) {
   if (t.type !== 'DEBIT') return false;
   if (t.status && t.status !== 'POSTED' && t.status !== 'PENDING') return false;
   const d = `${t.description || ''} ${t.descriptionRaw || ''}`.toLowerCase();
-  if (/pagamento|pgto|pag fatura|payment|estorno|credito de|anuidade estornada/.test(d)) return false;
+  // Só tira pagamento da própria fatura e estornos. "Instituição de Pagamento" (ex.: RecargaPay) é compra e fica.
+  if (/pagamento (de |da )?fatura|pagamento recebido|pagamento efetuado|pgto fatura|pag fatura|pagto fatura|bill payment|estorno|anuidade estornada/.test(d)) return false;
   return true;
 }
 
 // true = compra de fatura já fechada; false = fatura aberta; null = o banco não informou.
 function faturaFechada(t, cc, fechadas) {
+  if (t.status === 'PENDING') return false; // fatura atual
   if (cc.billId && fechadas && fechadas.has(cc.billId)) return true;
-  if (t.status === 'PENDING') return false;
   if (fechadas && fechadas.size && !cc.billId) return false;
   return null;
 }

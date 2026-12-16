@@ -204,16 +204,21 @@ const DB = {
     // o dia seguinte à última compra de fatura já fechada (informação do Open Finance).
     // Se o banco não informar, usa os últimos 30 dias.
     cfg.corte = cfg.corte || {}; cfg.corteOrigem = cfg.corteOrigem || {};
-    const ult = {};
+    const ult = {};       // última compra de fatura já fechada
+    const iniAtual = {};  // compra mais antiga da fatura atual (status PENDING / fatura aberta)
     const comCorteNovo = new Set();
+    const hojeStr = this.hoje();
     (dados.transacoes || []).forEach(t => {
       if (cfg.corte[t.cartao]) return;
       comCorteNovo.add(t.cartao);
       const d = t.lancamento || t.data;
       if (t.fechada === true && (!ult[t.cartao] || d > ult[t.cartao])) ult[t.cartao] = d;
+      if (t.fechada === false && d <= hojeStr && (!iniAtual[t.cartao] || d < iniAtual[t.cartao])) iniAtual[t.cartao] = d;
     });
     comCorteNovo.forEach(c => {
-      if (ult[c]) {
+      if (iniAtual[c] && (!ult[c] || iniAtual[c] > ult[c])) {
+        cfg.corte[c] = iniAtual[c]; cfg.corteOrigem[c] = 'fatura atual';
+      } else if (ult[c]) {
         const x = new Date(ult[c] + 'T12:00'); x.setDate(x.getDate() + 1);
         cfg.corte[c] = x.toISOString().slice(0, 10); cfg.corteOrigem[c] = 'fatura';
       } else {
@@ -244,7 +249,7 @@ const DB = {
     all.push({
       id: Date.now() + Math.floor(Math.random() * 1000), mes, categoria,
       descricao: t.descricao, valor: t.valor, parcela: t.parcela || null,
-      cartao: t.cartao || null, data: t.data || null, origem: 'openfinance', origemId: t.id,
+      cartao: t.cartao || null, data: t.data || null, lancamento: t.lancamento || null, origem: 'openfinance', origemId: t.id,
       criado_em: new Date().toISOString(),
     });
     this.saveDespesas(all);
