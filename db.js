@@ -301,9 +301,17 @@ const DB = {
     if (!compra) return false;
     if (!compra.ignorada && !this.getCategorias().some(c => c.chave === compra.categoria)) return false;
     const n = (t.parcela || '').split('/')[0];
-    const jaTem = this.getDespesas().some(d => d.chaveCompra === this.chaveCompra(t) &&
+    const all = this.getDespesas();
+    const jaTem = all.find(d => d.chaveCompra === this.chaveCompra(t) &&
       ((t.parcela && d.parcela === t.parcela) || (!t.parcela && (d.lancamento || d.data) === (t.lancamento || t.data))));
-    if (jaTem) { this.marcarVisto(t.id, 'lancado'); return true; }
+    if (jaTem) {
+      // parcela prevista que agora chegou do banco: passa a ser a real (conta no total da fatura)
+      if (jaTem.previsto || !jaTem.origemId) {
+        Object.assign(jaTem, { previsto: false, origemId: t.id, lancamento: t.lancamento || null });
+        this.saveDespesas(all);
+      }
+      this.marcarVisto(t.id, 'lancado'); return true;
+    }
     if (compra.ignorada) { this.marcarVisto(t.id, 'ignorado'); return true; }
     // parcela nova de compra já classificada: lança direto no mês dela
     this.lancarUma(t, compra.categoria, this.mesSugerido(t));
