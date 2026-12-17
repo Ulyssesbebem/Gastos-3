@@ -274,6 +274,7 @@ const DB = {
     fila.sort((a, b) => a.data.localeCompare(b.data) || String(a.lancamento || '').localeCompare(String(b.lancamento || '')));
     this.savePendentes(fila);
     cfg.erros = dados.erros || [];
+    if (dados.atualizacoes) cfg.atualizacoes = dados.atualizacoes;
     // Só avança a data da busca quando todos os cartões foram lidos; senão, a próxima busca olha de novo desde o começo.
     if (!cfg.erros.length) cfg.ultimaBusca = new Date().toISOString();
     this.saveImport(cfg);

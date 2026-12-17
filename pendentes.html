@@ -52,7 +52,7 @@ header button{background:none;border:none;color:#fff;font-size:1.2rem;cursor:poi
 </header>
 <div class="container" id="conteudo"></div>
 
-<script src="db.js?v=26"></script>
+<script src="db.js?v=28"></script>
 <script>
 let carregando = false;
 let erro = '';
@@ -135,7 +135,13 @@ function infoCortes(cfg) {
   const br = iso => new Date(iso + 'T12:00').toLocaleDateString('pt-BR').slice(0, 5);
   const linhas = Object.keys(c).map(k => `${DB.escHtml(k)}: ${br(c[k])} a ${br(DB.fimFatura(k))}${(cfg.corteOrigem || {})[k] === 'estimado' ? ' (estimado)' : ''}` +
     (tot[k] ? ` — ${tot[k].n} compras, <b>R$ ${DB.fmt(tot[k].v)}</b>` : ''));
+  const at = cfg.atualizacoes || {};
+  const quando = iso => { const d = new Date(iso); const hoje = new Date(); const ontem = new Date(Date.now() - 864e5);
+    const h = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    return d.toDateString() === hoje.toDateString() ? `hoje ${h}` : d.toDateString() === ontem.toDateString() ? `ontem ${h}` : `${d.toLocaleDateString('pt-BR').slice(0, 5)} ${h}`; };
+  const atual = Object.keys(at).filter(k => at[k] && c[k]).map(k => `${DB.escHtml(k)}: ${quando(at[k])}`);
   return linhas.length ? `<div class="nota" style="margin-top:8px;text-align:left">Fatura atual:<br>${linhas.join('<br>')}
+    ${atual.length ? `<div style="margin-top:8px">🔄 Banco atualizado: ${atual.join(' · ')}</div>` : ''}
     <div style="margin-top:10px"><button class="btn cinza" style="width:100%" onclick="conferir()">🔎 Conferir fatura</button></div>
     <div style="margin-top:8px"><button class="btn cinza" style="width:100%" onclick="editarCortes()">✏️ Ajustar início das faturas</button></div></div>` : '';
 }

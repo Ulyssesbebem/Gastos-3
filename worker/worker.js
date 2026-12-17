@@ -50,8 +50,11 @@ export default {
 
       const saida = [];
       const erros = [];
+      const atualizacoes = {};
       for (const item of itens) {
         try {
+          // quando o MeuPluggy atualizou esse banco pela última vez
+          try { const it = await get(apiKey, `/items/${encodeURIComponent(item.id)}`); atualizacoes[item.cartao] = it.lastUpdatedAt || null; } catch (e) {}
           const contas = await get(apiKey, `/accounts?itemId=${encodeURIComponent(item.id)}&type=CREDIT`);
           for (const conta of contas.results || []) {
             // Faturas já fechadas (Open Finance liga cada compra à sua fatura por billId)
@@ -84,7 +87,7 @@ export default {
         }
       }
       saida.sort((a, b) => a.data.localeCompare(b.data));
-      return json({ transacoes: saida, erros });
+      return json({ transacoes: saida, erros, atualizacoes });
     } catch (e) {
       return json({ erro: 'falha ao falar com a Pluggy' }, 502);
     }
