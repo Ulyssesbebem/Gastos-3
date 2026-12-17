@@ -89,6 +89,19 @@ const DB = {
         if (irma) Object.assign(irma, { categoria: upd.categoria, descricao: upd.descricao, valor: upd.valor, cartao: upd.cartao });
       }
     }
+    // Mudou o mês de uma parcela: as parcelas seguintes da mesma compra andam junto.
+    if (upd.mes && upd.mes !== orig.mes && orig.chaveCompra && match) {
+      const delta = (m) => { const [a, b] = m.split('-').map(Number); return a * 12 + b; };
+      const k = delta(upd.mes) - delta(orig.mes);
+      const num = parseInt(match[1]);
+      all.forEach(d => {
+        const pm = (d.parcela || '').match(/^(\d+)\//);
+        if (d.id !== orig.id && d.chaveCompra === orig.chaveCompra && pm && parseInt(pm[1]) > num) {
+          let m = d.mes; for (let i = 0; i < Math.abs(k); i++) m = k > 0 ? this.mesProximo(m) : this.mesAnterior(m);
+          d.mes = m;
+        }
+      });
+    }
     Object.assign(all[idx], upd);
     this.saveDespesas(all);
   },
@@ -294,6 +307,9 @@ const DB = {
   // Mês sugerido = mês da fatura (fatura que vence em janeiro → dezembro). Sem data de início da fatura, usa o mês da data.
   mesSugerido(t) {
     const d = t.lancamento || t.data;
+    // Lançamento atrasado: data antes do início, mas o banco diz que está na fatura atual → mês da fatura atual.
+    const corte = (this.getImport().corte || {})[t.cartao];
+    if (t.fechada === false && corte && d < corte) return this.mesFatura(t.cartao, corte);
     return this.mesFatura(t.cartao, d) || d.slice(0, 7);
   },
 
