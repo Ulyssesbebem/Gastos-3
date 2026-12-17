@@ -95,3 +95,4 @@ Uso pessoal do Ulysses (o app não é mais vendido).
 - Botão "🔎 Conferir fatura" (pendentes.html → `DB.conferirFatura`): baixa a fatura atual e lista o que não virou gasto (ignorado/excluído), com "Trazer" para voltar à fila.
 - Endereço do Worker e APP_TOKEN ficam só no celular (`g3_import`). Outras chaves: `g3_pendentes`, `g3_vistos`.
 - MeuPluggy sincroniza a cada ~24h; autorização vale 1 ano.
+- **Ao mudar `db.js`, troque o `?v=` em todos os `<script src="db.js?v=N">`** (e a versão do cache em `sw.js`); senão o celular pode juntar página nova com db.js antigo.
