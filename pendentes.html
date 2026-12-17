@@ -135,7 +135,54 @@ function infoCortes(cfg) {
   const linhas = Object.keys(c).map(k => `${DB.escHtml(k)}: ${br(c[k])} a ${br(DB.fimFatura(k))}${(cfg.corteOrigem || {})[k] === 'estimado' ? ' (estimado)' : ''}` +
     (tot[k] ? ` — ${tot[k].n} compras, <b>R$ ${DB.fmt(tot[k].v)}</b>` : ''));
   return linhas.length ? `<div class="nota" style="margin-top:8px;text-align:left">Fatura atual:<br>${linhas.join('<br>')}
-    <div style="margin-top:10px"><button class="btn cinza" style="width:100%" onclick="editarCortes()">✏️ Ajustar início das faturas</button></div></div>` : '';
+    <div style="margin-top:10px"><button class="btn cinza" style="width:100%" onclick="conferir()">🔎 Conferir fatura</button></div>
+    <div style="margin-top:8px"><button class="btn cinza" style="width:100%" onclick="editarCortes()">✏️ Ajustar início das faturas</button></div></div>` : '';
+}
+
+let conferencia = null;
+async function conferir() {
+  const el = document.getElementById('conteudo');
+  el.innerHTML = '<div class="card vazio"><div class="grande">🔎</div>Conferindo as faturas…</div>';
+  try { conferencia = await DB.conferirFatura(); }
+  catch (e) { el.innerHTML = `<div class="card"><div class="erro">${DB.escHtml(e.message || 'Erro ao conferir')}</div><div class="acoes"><button class="btn roxo" onclick="render()">Voltar</button></div></div>`; return; }
+  mostrarConferencia();
+}
+
+function mostrarConferencia() {
+  const el = document.getElementById('conteudo');
+  const cs = conferencia.cartoes;
+  const br = iso => new Date(iso + 'T12:00').toLocaleDateString('pt-BR');
+  let html = '<div class="card"><div class="desc" style="font-size:1.1rem;margin-bottom:6px">Conferência da fatura atual</div>';
+  if (conferencia.erros.length) html += `<div class="erro">Não consegui ler: ${conferencia.erros.map(e => DB.escHtml(e.cartao || e)).join(', ')}</div>`;
+  const nomes = Object.keys(cs).sort();
+  if (!nomes.length) html += '<p class="nota">Nenhuma compra da fatura atual encontrada.</p>';
+  nomes.forEach(c => {
+    const r = cs[c];
+    const fora = r.faltando.filter(t => t.motivo !== 'na fila');
+    const fila = r.faltando.length - fora.length;
+    html += `<div style="margin-top:14px"><b>${DB.escHtml(c)}</b> <span class="nota">— fatura no banco: ${r.n} compras, R$ ${DB.fmt(r.total)}</span></div>`;
+    if (!fora.length) html += `<div class="nota" style="margin-top:4px">✅ Tudo lançado${fila ? ` (${fila} ainda na fila para classificar)` : ''}</div>`;
+    else {
+      if (fila) html += `<div class="nota" style="margin-top:4px">${fila} na fila para classificar</div>`;
+      fora.forEach(t => {
+        html += `<div style="display:flex;align-items:center;gap:8px;margin-top:8px;padding:10px;border:1.5px solid var(--cinza);border-radius:10px">
+          <div style="flex:1;min-width:0"><div style="font-weight:600;font-size:.9rem;word-break:break-word">${DB.escHtml(t.descricao)}</div>
+          <div class="nota">R$ ${DB.fmt(t.valor)} · ${br(t.lancamento || t.data)}${t.parcela ? ' · parc. ' + t.parcela : ''} · <b>${t.motivo}</b></div></div>
+          <button class="btn roxo" style="flex:0 0 auto;padding:8px 10px;font-size:.8rem" onclick="trazer('${DB.escHtml(c)}','${DB.escHtml(t.id)}')">Trazer</button></div>`;
+      });
+    }
+  });
+  html += '<div class="acoes"><button class="btn roxo" onclick="render()">Voltar</button></div></div>';
+  el.innerHTML = html;
+}
+
+function trazer(cartao, id) {
+  const r = conferencia.cartoes[cartao];
+  const t = r.faltando.find(x => x.id === id);
+  if (!t) return;
+  DB.trazerDeVolta(t);
+  t.motivo = 'na fila';
+  mostrarConferencia();
 }
 
 function editarCortes() {

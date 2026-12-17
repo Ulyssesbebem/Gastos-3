@@ -192,9 +192,9 @@ const DB = {
   aprenderRegra(desc, categoria) { const r = this.getRegras(); r[this.chaveLoja(desc)] = categoria; localStorage.setItem('g3_regras', JSON.stringify(r)); },
 
   // Busca compras novas no Worker e junta na fila de pendentes. Devolve a fila.
-  async buscarPendentes() {
+  // Baixa as compras do Worker (desde 60 dias antes do início mais antigo das faturas).
+  async baixarTransacoes() {
     const cfg = this.getImport();
-    if (!cfg.url || !cfg.token) return this.getPendentes();
     // Busca sempre desde o início da fatura aberta (o mais antigo entre os cartões).
     const cortes = Object.values(cfg.corte || {}).sort();
     // (olha 60 dias antes, para pegar o que o banco ainda marca como fatura atual com data anterior)
@@ -209,7 +209,13 @@ const DB = {
     } catch (e) { throw new Error('Sem internet ou o Worker não respondeu'); }
     if (r.status === 401) throw new Error('Senha do Worker incorreta');
     if (!r.ok) throw new Error('Não consegui buscar os gastos agora');
-    const dados = await r.json();
+    return r.json();
+  },
+
+  async buscarPendentes() {
+    const cfg = this.getImport();
+    if (!cfg.url || !cfg.token) return this.getPendentes();
+    const dados = await this.baixarTransacoes();
     // "Já lançada" só vale se o gasto ainda existe (ex.: depois de apagar tudo, as compras voltam).
     const vistos = this.getVistos();
     const lancadas = new Set(this.getDespesas().map(d => d.origemId).filter(Boolean));
@@ -333,6 +339,43 @@ const DB = {
     });
     this.saveDespesas(all);
     if (t.id) this.marcarVisto(t.id, 'lancado');
+  },
+
+  // Está na fatura atual do cartão? (dentro do período, ou marcada pelo banco como fatura atual)
+  naFaturaAtual(t) {
+    const corte = (this.getImport().corte || {})[t.cartao];
+    const fim = this.fimFatura(t.cartao);
+    const d = t.lancamento || t.data;
+    return !!(corte && fim && d && d <= fim && (d >= corte || t.fechada === false));
+  },
+
+  // Conferência: compras da fatura atual que não viraram gasto no app.
+  async conferirFatura() {
+    const dados = await this.baixarTransacoes();
+    const despesas = this.getDespesas();
+    const porId = new Set(despesas.map(d => d.origemId).filter(Boolean));
+    const vistos = this.getVistos();
+    const naFila = new Set(this.getPendentes().map(t => t.id));
+    const res = {};
+    (dados.transacoes || []).filter(t => this.naFaturaAtual(t)).forEach(t => {
+      const r = res[t.cartao] = res[t.cartao] || { total: 0, n: 0, faltando: [] };
+      r.total += t.valor; r.n++;
+      if (porId.has(t.id)) return;
+      const chave = this.chaveCompra(t);
+      if (despesas.some(d => d.chaveCompra === chave && t.parcela && d.parcela === t.parcela)) return; // lançada como parcela
+      const motivo = naFila.has(t.id) ? 'na fila' : vistos[t.id] === 'ignorado' ? 'ignorada' : vistos[t.id] === 'excluido' ? 'excluída do app' : 'não lançada';
+      r.faltando.push({ ...t, motivo });
+    });
+    return { cartoes: res, erros: dados.erros || [] };
+  },
+
+  // Traz uma compra de volta para a fila (desfaz "ignorar" ou "excluir").
+  trazerDeVolta(t) {
+    const vistos = this.getVistos(); delete vistos[t.id]; localStorage.setItem('g3_vistos', JSON.stringify(vistos));
+    const compras = this.getCompras(); const k = this.chaveCompra(t);
+    if (compras[k] && compras[k].ignorada) { delete compras[k]; this.saveCompras(compras); }
+    const fila = this.getPendentes();
+    if (!fila.some(x => x.id === t.id)) { const { motivo, ...limpo } = t; fila.unshift(limpo); this.savePendentes(fila); }
   },
 
   // Lança a compra e todas as parcelas dela, cada uma no seu mês.

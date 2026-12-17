@@ -92,5 +92,6 @@ Uso pessoal do Ulysses (o app não é mais vendido).
 - Secrets no Worker: `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET`, `APP_TOKEN`, `ITEMS` (`itemId=Cartão;...`). Nada disso vai para o repositório.
 - Na primeira busca, o início da fatura aberta de cada cartão (`g3_import.corte`) vem do Open Finance: compra mais antiga com status PENDING (fatura atual); senão, dia seguinte à última compra ligada a uma fatura fechada (`billId` em `/bills`). Sem essa informação, estima 30 dias (marcado "estimado"); o usuário pode ajustar as datas na tela (botão "Ajustar início das faturas"). Compras antes do corte nunca entram.
 - `pendentes.html` mostra uma compra por vez e pergunta a categoria; aprende pela loja (`g3_regras`). Ao classificar uma compra parcelada, lança todas as parcelas (as que o banco ainda não mandou ficam `previsto: true`); parcelas que chegam depois são reconhecidas por `chaveCompra` (`g3_compras`) e não voltam à fila. Editar a categoria de uma parcela muda todas.
+- Botão "🔎 Conferir fatura" (pendentes.html → `DB.conferirFatura`): baixa a fatura atual e lista o que não virou gasto (ignorado/excluído), com "Trazer" para voltar à fila.
 - Endereço do Worker e APP_TOKEN ficam só no celular (`g3_import`). Outras chaves: `g3_pendentes`, `g3_vistos`.
 - MeuPluggy sincroniza a cada ~24h; autorização vale 1 ano.
