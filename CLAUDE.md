@@ -88,7 +88,7 @@ Quando acabar, adicionar mais seriais em `ativacao.html` e subir no GitHub.
 
 ## Importação automática dos cartões (Open Finance)
 Uso pessoal do Ulysses (o app não é mais vendido).
-- `worker/worker.js` roda na Cloudflare (Worker `gastoscartoes`) e busca, via Pluggy/MeuPluggy, só as compras de cartão de crédito (Itaú, Nubank, C6, Porto).
+- `worker/worker.js` (+ `worker/wrangler.toml`) roda na Cloudflare; deploy automático via Workers Builds ligado ao repo (path `worker`) (Worker `gastoscartoes`) e busca, via Pluggy/MeuPluggy, só as compras de cartão de crédito (Itaú, Nubank, C6, Porto).
 - Secrets no Worker: `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET`, `APP_TOKEN`, `ITEMS` (`itemId=Cartão;...`). Nada disso vai para o repositório.
 - Na primeira busca, o início da fatura aberta de cada cartão (`g3_import.corte`) vem do Open Finance: compra mais antiga com status PENDING (fatura atual); senão, dia seguinte à última compra ligada a uma fatura fechada (`billId` em `/bills`). Sem essa informação, estima 30 dias (marcado "estimado"); o usuário pode ajustar as datas na tela (botão "Ajustar início das faturas"). Compras antes do corte nunca entram.
 - `pendentes.html` mostra uma compra por vez e pergunta a categoria; aprende pela loja (`g3_regras`). Ao classificar uma compra parcelada, lança todas as parcelas (as que o banco ainda não mandou ficam `previsto: true`); parcelas que chegam depois são reconhecidas por `chaveCompra` (`g3_compras`) e não voltam à fila. Editar a categoria de uma parcela muda todas.

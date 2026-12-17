@@ -1,0 +1,9 @@
+# Configuração do Worker "gastoscartoes" para o deploy automático da Cloudflare (Workers Builds).
+# Na Cloudflare: Worker → Settings → Builds → Connect → repositório Gastos-3, branch main,
+# Root directory/Path = worker, Build command vazio, Deploy command = npx wrangler deploy.
+# Os secrets (PLUGGY_CLIENT_ID, PLUGGY_CLIENT_SECRET, APP_TOKEN, ITEMS) ficam só na Cloudflare e não são apagados no deploy.
+name = "gastoscartoes"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+keep_vars = true
