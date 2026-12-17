@@ -67,7 +67,9 @@ export default {
                 descricao: (t.description || t.descriptionRaw || '').trim() || 'Compra',
                 loja: (t.merchant && (t.merchant.businessName || t.merchant.name)) || null,
                 categoriaBanco: t.category || null,
-                valor: Math.round(Math.abs(t.amount) * 100) / 100,
+                // Compra internacional: "amount" vem na moeda original (ex.: US$); o valor da fatura em reais fica em amountInAccountCurrency.
+                valor: Math.round(Math.abs(valorEmReais(t)) * 100) / 100,
+                moeda: t.currencyCode && t.currencyCode !== 'BRL' ? `${t.currencyCode} ${Math.abs(t.amount).toFixed(2)}` : null,
                 data: String(cc.purchaseDate || t.date).slice(0, 10),
                 lancamento: String(t.date).slice(0, 10),
                 parcela: cc.totalInstallments > 1 ? `${cc.installmentNumber}/${cc.totalInstallments}` : null,
@@ -96,6 +98,11 @@ function ehCompra(t) {
   // Só tira pagamento da própria fatura e estornos. "Instituição de Pagamento" (ex.: RecargaPay) é compra e fica.
   if (/pagamento (de |da )?fatura|pagamento recebido|pagamento efetuado|pgto fatura|pag fatura|pagto fatura|bill payment|estorno|anuidade estornada/.test(d)) return false;
   return true;
+}
+
+function valorEmReais(t) {
+  if (t.currencyCode && t.currencyCode !== 'BRL' && t.amountInAccountCurrency != null) return t.amountInAccountCurrency;
+  return t.amount;
 }
 
 // true = compra de fatura já fechada; false = fatura aberta; null = o banco não informou.
@@ -130,7 +137,7 @@ async function diagnostico(env) {
           const g = c.grupos[bid] = c.grupos[bid] || { n: 0, de: d, ate: d, parcelas: 0, soma: 0 };
           g.n++; if (d < g.de) g.de = d; if (d > g.ate) g.ate = d;
           if (cc.totalInstallments > 1) g.parcelas++;
-          if (t.type === 'DEBIT') g.soma = Math.round((g.soma + Math.abs(t.amount)) * 100) / 100;
+          if (t.type === 'DEBIT') g.soma = Math.round((g.soma + Math.abs(valorEmReais(t))) * 100) / 100;
         }
         r.contas.push(c);
       }
