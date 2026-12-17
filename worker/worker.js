@@ -1,4 +1,5 @@
 // Gastos 3 — Worker da Cloudflare que busca as compras dos cartões na Pluggy (MeuPluggy).
+// Publicado automaticamente pela Cloudflare (Workers Builds) a cada push que mexe em worker/.
 //
 // Variáveis (Cloudflare → Worker → Settings → Variables and Secrets), todas do tipo "Secret":
 //   PLUGGY_CLIENT_ID      → Client ID do painel da Pluggy
