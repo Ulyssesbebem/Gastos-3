@@ -264,6 +264,14 @@ const DB = {
     const antesDoCorte = t => t.fechada !== false && (cfg.corte[t.cartao] && (t.lancamento || t.data) < cfg.corte[t.cartao]);
     // Parcelas de uma compra já classificada entram sozinhas, na mesma categoria.
     const novos = new Map((dados.transacoes || []).map(t => [t.id, t]));
+    // Gasto já lançado com nome genérico do banco ("Compra a Vista sem Juros MasterCard"): troca pelo nome da loja, se veio.
+    const GENERICO = /compra (a|à) vista|compra parcelad|sem juros|com juros|^compra$/i;
+    const desp = this.getDespesas(); let mudou = false;
+    desp.forEach(d => {
+      const n = d.origemId && novos.get(d.origemId);
+      if (n && GENERICO.test(d.descricao || '') && n.descricao && !GENERICO.test(n.descricao)) { d.descricao = n.descricao; mudou = true; }
+    });
+    if (mudou) this.saveDespesas(desp);
     const ids = new Set(fila.map(t => t.id));
     const filaAtual = fila.map(t => novos.has(t.id) ? { ...t, ...novos.get(t.id) } : t); // atualiza nome/valor do que já estava na fila
     (dados.transacoes || []).forEach(t => {
