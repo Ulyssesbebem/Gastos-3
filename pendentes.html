@@ -272,6 +272,7 @@ async function diagnostico() {
         `<br>• Conta ${i + 1}: fechamento ${ct.fechamento || '—'}, vencimento ${ct.vencimento || '—'}` +
         `<br>&nbsp;&nbsp;status: ${DB.escHtml(JSON.stringify(ct.status))}` +
         `<br>&nbsp;&nbsp;faturas: ${DB.escHtml(typeof ct.faturas === 'string' ? ct.faturas : ct.faturas.map(f => f.id + ' venc. ' + f.vencimento + (f.total != null ? ' R$ ' + DB.fmt(f.total) : '')).join('; ') || 'nenhuma')}` +
+        (ct.exemplos && ct.exemplos.length ? '<br>&nbsp;&nbsp;exemplos de nome: ' + ct.exemplos.map(x => DB.escHtml(`[${x.description}] [raw: ${x.descriptionRaw}] [loja: ${x.merchant}]`)).join('<br>&nbsp;&nbsp;') + '<br>&nbsp;&nbsp;campos: ' + DB.escHtml(ct.exemplos[0].outros) : '') +
         Object.entries(ct.grupos).sort((a, b) => b[1].ate.localeCompare(a[1].ate)).slice(0, 6).map(([id, g]) => `<br>&nbsp;&nbsp;${DB.escHtml(id)}: ${g.n} lanç. (${g.parcelas} parcelados), ${g.de} a ${g.ate}, R$ ${DB.fmt(g.soma || 0)}`).join('')
       ).join('');
     }).join('<br><br>');

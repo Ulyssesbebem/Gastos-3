@@ -140,13 +140,18 @@ async function diagnostico(env) {
     try {
       const contas = await get(apiKey, `/accounts?itemId=${encodeURIComponent(id)}&type=CREDIT`);
       for (const conta of contas.results || []) {
-        const c = { tipo: conta.subtype, fechamento: (conta.creditData || {}).balanceCloseDate || null, vencimento: (conta.creditData || {}).balanceDueDate || null, faturas: [], grupos: {}, status: {} };
+        const c = { exemplos: [], tipo: conta.subtype, fechamento: (conta.creditData || {}).balanceCloseDate || null, vencimento: (conta.creditData || {}).balanceDueDate || null, faturas: [], grupos: {}, status: {} };
         try {
           const b = await get(apiKey, `/bills?accountId=${conta.id}&pageSize=100`);
           c.faturas = (b.results || []).slice(0, 4).map(x => ({ id: String(x.id).slice(0, 6), vencimento: String(x.dueDate || '').slice(0, 10), total: x.totalAmount }));
         } catch (e) { c.faturas = 'erro: ' + e.message; }
         for (const t of await todasTransacoes(apiKey, conta.id, desde)) {
           c.status[t.status || '?'] = (c.status[t.status || '?'] || 0) + 1;
+          // amostra dos campos de nome quando a descrição é genérica (para ver onde o banco põe o nome da loja)
+          if (c.exemplos.length < 3 && GENERICO.test(t.description || '') && String(t.date) >= new Date(Date.now() - 20 * 864e5).toISOString()) {
+            c.exemplos.push({ description: t.description || null, descriptionRaw: t.descriptionRaw || null,
+              merchant: t.merchant ? (t.merchant.businessName || t.merchant.name || null) : null, outros: Object.keys(t).join(',') });
+          }
           const cc = t.creditCardMetadata || {};
           const bid = cc.billId ? String(cc.billId).slice(0, 6) : `sem fatura (${t.status || '?'})`;
           const d = String(t.date).slice(0, 10);
