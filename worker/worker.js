@@ -68,8 +68,7 @@ export default {
               const cc = t.creditCardMetadata || {};
               saida.push({
                 id: t.id,
-                descricao: (t.description || t.descriptionRaw || '').trim() || 'Compra',
-                loja: (t.merchant && (t.merchant.businessName || t.merchant.name)) || null,
+                ...nomes(t, item.cartao),
                 categoriaBanco: t.category || null,
                 // Compra internacional: "amount" vem na moeda original (ex.: US$); o valor da fatura em reais fica em amountInAccountCurrency.
                 valor: Math.round(Math.abs(valorEmReais(t)) * 100) / 100,
@@ -102,6 +101,19 @@ function ehCompra(t) {
   // Só tira pagamento da própria fatura e estornos. "Instituição de Pagamento" (ex.: RecargaPay) é compra e fica.
   if (/pagamento (de |da )?fatura|pagamento recebido|pagamento efetuado|pgto fatura|pag fatura|pagto fatura|bill payment|estorno|anuidade estornada/.test(d)) return false;
   return true;
+}
+
+// Escolhe o nome mais específico da compra. Alguns bancos (ex.: C6) mandam em "description" um texto genérico
+// como "Compra a Vista sem Juros MasterCard"; o nome da loja vem em descriptionRaw ou no merchant.
+const GENERICO = /compra (a|à) vista|compra parcelad|sem juros|com juros|mastercard|visa|elo |compra (no )?cr[eé]dito|compra nacional|compra internacional|^compra$|pagamento|lan[cç]amento/i;
+function nomes(t, cartao) {
+  const banco = String(cartao || '').toLowerCase().split(' ')[0];
+  const cands = [t.description, t.descriptionRaw, t.merchant && t.merchant.name, t.merchant && t.merchant.businessName]
+    .map(x => String(x || '').trim()).filter(Boolean);
+  const bom = x => !GENERICO.test(x) && !(banco && x.toLowerCase() === banco);
+  const principal = cands.find(bom) || cands[0] || 'Compra';
+  const outro = cands.find(x => x.toLowerCase() !== principal.toLowerCase() && !(banco && x.toLowerCase() === banco)) || null;
+  return { descricao: principal, loja: outro };
 }
 
 function valorEmReais(t) {

@@ -263,8 +263,9 @@ const DB = {
     // Antes do início da fatura = fatura já paga. Exceção: o banco marca como fatura atual (pendente).
     const antesDoCorte = t => t.fechada !== false && (cfg.corte[t.cartao] && (t.lancamento || t.data) < cfg.corte[t.cartao]);
     // Parcelas de uma compra já classificada entram sozinhas, na mesma categoria.
+    const novos = new Map((dados.transacoes || []).map(t => [t.id, t]));
     const ids = new Set(fila.map(t => t.id));
-    const filaAtual = [...fila];
+    const filaAtual = fila.map(t => novos.has(t.id) ? { ...t, ...novos.get(t.id) } : t); // atualiza nome/valor do que já estava na fila
     (dados.transacoes || []).forEach(t => {
       if (vistos[t.id] || ids.has(t.id) || antesDoCorte(t)) return;
       if (this.parcelaJaTratada(t)) return;
